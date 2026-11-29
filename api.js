@@ -1,6 +1,6 @@
 // Общие функции: запросы, сессия (отдельная для каждого Telegram-аккаунта), аватарки, время.
 const $ = (id) => document.getElementById(id);
-const APP_VER = "2026.11.11a";
+const APP_VER = "2026.11.29a";
 const TGW = window.Telegram && Telegram.WebApp;
 const INIT = (TGW && TGW.initData) || "";
 const TG_ID = (TGW && TGW.initDataUnsafe && TGW.initDataUnsafe.user && TGW.initDataUnsafe.user.id) || "web";
@@ -50,7 +50,11 @@ const Accounts = {
   } catch (e) {}
 })();
 
-async function api(path, { method = "GET", body, timeout = 0 } = {}) {
+// Любой запрос ограничен по времени: при обрыве связи «посреди запроса» браузер может ждать ответа минутами,
+// и всё, что стоит за этим запросом (список чатов, очередь исходящих), зависало бы. timeout: -1 — без ограничения.
+const API_TMO = 30000;
+async function api(path, { method = "GET", body, timeout = API_TMO } = {}) {
+  if (timeout < 0) timeout = 0;
   const h = {};
   if (body) h["Content-Type"] = "application/json";
   if (Store.token) h.Authorization = "Bearer " + Store.token;

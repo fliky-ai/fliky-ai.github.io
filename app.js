@@ -5,13 +5,22 @@ const Nav = {
   open(id, onClose) {
     $(id).style.zIndex = 21 + Nav.stack.length;        // каждая следующая страница — строго выше предыдущей
     $(id).classList.add("open"); $(id).setAttribute("aria-hidden", "false");
-    Nav.stack.push({ id, onClose }); history.pushState({ n: Nav.stack.length }, ""); Nav.sync();
+    Nav.stack.push({ id, onClose }); Nav._hist(); Nav.sync();
+  },
+  // новая запись истории под страницу/слой. Если стоим на сторожевой записи (идёт окно «нажмите ещё раз») — сначала возвращаем основную,
+  // иначе «назад» из этой страницы привёл бы на сторожевую и сработал бы как «выход»
+  _hist() {
+    try {
+      if (Exit.on && history.state && history.state.g) history.pushState({ b: 1 }, "");
+      history.pushState({ n: Nav.stack.length }, "");
+    } catch (e) {}
+    Exit.off();
   },
   // Слой без страницы (меню сообщения, просмотр фото, камера…): «назад» закрывает его, а не весь чат.
   // Возвращает функцию, которой слой закрывают сами (она же вызывает onClose через историю).
   layer(onClose) {
     const t = { id: null, onClose };
-    Nav.stack.push(t); history.pushState({ n: Nav.stack.length }, ""); Nav.sync();
+    Nav.stack.push(t); Nav._hist(); Nav.sync();
     return () => {
       if (Nav.stack[Nav.stack.length - 1] === t) Nav.back();
       else { const i = Nav.stack.indexOf(t); if (i >= 0) Nav.stack.splice(i, 1); if (onClose) onClose(); }
@@ -35,7 +44,49 @@ const Nav = {
   },
   sync() { try { Nav.stack.length ? TGW.BackButton.show() : TGW.BackButton.hide(); } catch (e) {} },
 };
-addEventListener("popstate", () => Nav.pop());
+
+// «Назад» на главном экране не выходит из приложения сразу: первое нажатие — подсказка «Нажмите ещё раз, чтобы выйти»,
+// второе в течение 2,5 с — выход. Внизу истории лежат две служебные записи: сторожевая {g} (с неё «назад» уже выходит из приложения —
+// это делает сама оболочка/браузер) и основная {b} (сам экран приложения). Страницы поверх них — {n}.
+const Exit = {
+  on: false, t: 0, until: 0,
+  init() {
+    if (INIT) return;                                           // в Telegram у мини-приложения своя кнопка «назад»/закрытия
+    try {
+      const s = history.state || {};
+      if (s.g) history.pushState({ b: 1 }, "");                  // страницу обновили, пока стояли на сторожевой записи
+      else if (s.n) setTimeout(() => history.back(), 0);         // обновили с открытой страницей: лишние записи доматываются обработчиком popstate
+      else if (!s.b) { history.replaceState({ g: 1 }, ""); history.pushState({ b: 1 }, ""); }   // обычный запуск
+      Exit.on = true;
+    } catch (e) {}
+  },
+  hint() {
+    clearTimeout(Exit.t); Exit.until = Date.now() + 2500;
+    try { toast(T("Нажмите ещё раз, чтобы выйти")); } catch (e) {}
+    Exit.t = setTimeout(Exit.rearm, 2500);
+  },
+  // время вышло (или приложение сворачивали): снова встаём на основную запись — следующее «назад» опять только подсказка
+  rearm() {
+    clearTimeout(Exit.t); Exit.t = 0; Exit.until = 0;
+    try { if (Exit.on && history.state && history.state.g) history.pushState({ b: 1 }, ""); } catch (e) {}
+  },
+  off() { clearTimeout(Exit.t); Exit.t = 0; Exit.until = 0; },
+  // страницы под сторожевой записью «съелись» (браузер пропускает записи без касания) — восстанавливаем историю под стек
+  rebuild() { try { history.pushState({ b: 1 }, ""); for (let i = 1; i <= Nav.stack.length; i++) history.pushState({ n: i }, ""); } catch (e) {} },
+};
+addEventListener("popstate", () => {
+  const s = history.state || {};
+  if (Exit.on && s.g) {                                          // дошли до сторожевой записи
+    if (Nav.stack.length) { Nav.pop(); Exit.rebuild(); return; }   // страницы ещё были открыты — это «назад» закрыло верхнюю, а не выход
+    return Exit.hint();
+  }
+  Nav.pop();
+  if (Exit.on && !Nav.stack.length && s.n) history.back();       // страницу закрыли без истории — лишние записи доматываем до основной
+});
+const _exitCheck = () => { if (Exit.on && Exit.until && Date.now() >= Exit.until) Exit.rearm(); };
+document.addEventListener("visibilitychange", () => { if (!document.hidden) _exitCheck(); });
+addEventListener("pageshow", _exitCheck);
+Exit.init();
 
 // Встроенный браузер: страница открывается поверх приложения. Часть сайтов запрещает показ внутри чужих страниц —
 // поэтому сверху всегда есть кнопка «открыть в браузере». Карточку можно свернуть в плавающий пилл (как у звонка)
@@ -445,13 +496,62 @@ const App = {
     guard("apppush", () => { AppPush.init(); Notif.syncCloud(); });     // APK: уведомления через Firebase (AppMint Push)
     guard("sharein", () => ShareIn.ready());                            // прислали что-то из другого приложения — «Отправить в…»
     guard("deeplink", () => { if (!App.dlBound) { App.dlBound = true; DeepLink.init(); } else { if (DeepLink.wait) DeepLink.openChat(DeepLink.wait); if (DeepLink.waitS) DeepLink.openSecret(DeepLink.waitS); if (DeepLink.waitSp) DeepLink.openSpace(DeepLink.waitSp); } });
-    setInterval(() => { try { Chat.updateHeader(); } catch (e) {} }, 30000);
+    App.bindLife();
+  },
+
+  // Жизненный цикл приложения: сворачивание, возврат, пропажа и появление сети. Вешается один раз за запуск
+  // (enter() вызывается снова при входе в другой аккаунт — иначе обработчики множились бы).
+  bindLife() {
+    if (App.lifeBound) return;
+    App.lifeBound = true;
+    setInterval(() => { try { if (document.visibilityState === "visible") Chat.updateHeader(); } catch (e) {} }, 30000);
     document.addEventListener("visibilitychange", () => {
       App.sendVis();
-      if (document.visibilityState === "visible") { guard("resume", () => { App.connect(); Chats.load({ age: 30000, delay: 300 }); Chat.sync(); }); }
+      if (document.visibilityState === "visible") App.resume("show");
     });
-    addEventListener("online", () => App.connect());
+    addEventListener("pageshow", (e) => { if (e.persisted) App.resume("pageshow"); });      // страница вернулась из «быстрого» кэша браузера
+    addEventListener("online", () => {
+      try { Net2.paint(); } catch (e) {}
+      // сеть появилась или сменилась (Wi-Fi ↔ мобильная): старое соединение могло «зависнуть» — не ждём, пока система это заметит
+      App.retry = 0;
+      if (App.ws && App.ws.readyState === 1) App.probe(); else if (App.ws && App.ws.readyState === 0) App.reconnectNow(); else App.connect();
+      setTimeout(() => guard("outbox", () => Outbox.flush()), 1500);        // написанное без сети уходит, как только связь вернулась
+    });
+    addEventListener("offline", () => { try { App.setOnline(false); } catch (e) {} });
+    try { if (navigator.connection && navigator.connection.addEventListener) navigator.connection.addEventListener("change", () => { if (document.visibilityState === "visible" && App.ws && App.ws.readyState === 1) App.probe(); }); } catch (e) {}
   },
+  // вернулись в приложение: проверяем, что соединение живо, и дозагружаем всё, что пропустили
+  resume(why) {
+    const t = Date.now();
+    if (App._resumeAt && t - App._resumeAt < 400) return;                   // visibilitychange и pageshow приходят парой
+    App._resumeAt = t;
+    guard("resume", () => {
+      if (App.ws && App.ws.readyState === 1) App.probe(); else App.connect();
+      Chats.load({ age: 30000, delay: 300 });
+      Chat.sync();
+      try { Notif.onResume(); } catch (e) {}
+    });
+  },
+  // проверка «жив ли сокет»: пинг, и если за 3,5 с ничего не пришло — соединение мёртвое, переподключаемся сразу
+  probe() {
+    const ws = App.ws;
+    if (!ws || ws.readyState !== 1) return App.connect();
+    if (Date.now() - App.lastRx < 4000) return;                              // только что что-то слышали — жив
+    const t = App.lastRx;
+    try { ws.send("ping"); } catch (e) { return App.drop(ws); }
+    clearTimeout(App.probeT);
+    App.probeT = setTimeout(() => { if (App.ws === ws && App.lastRx === t) App.drop(ws); }, 3500);
+  },
+  // соединение признано мёртвым: закрываем и подключаемся заново без пауз
+  drop(ws) {
+    if (App.ws !== ws) return;
+    try { ws.onclose = null; ws.onmessage = null; ws.onerror = null; ws.close(); } catch (e) {}
+    clearInterval(App.pingT); clearTimeout(App.probeT); clearTimeout(App.openT);
+    App.ws = null; App.retry = 0;
+    try { App.setOnline(false); } catch (e) {}
+    App.connect();
+  },
+  reconnectNow() { if (App.ws) App.drop(App.ws); else App.connect(); },
 
   // ссылки:  …/#c=адрес — чат с владельцем ссылки;  #j=код — приглашение;  #p=адрес — публичная группа/канал;
   // #e=код — набор эмодзи;  #u=имя — профиль  (в Telegram те же коды приходят в start_param: c_…, j_…, p_…, e_…, u_…)
@@ -461,7 +561,7 @@ const App = {
     const bang = /^#!(\/[^#]*)$/.exec(location.hash || "");            // dicegram.dpdns.org/имя/123 → перенесено в #!/имя/123
     if (bang) {
       const q = bang[1].split("?"), r = Links.fromPath(q[0], q[1] ? "?" + q[1] : "");
-      try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {}
+      try { history.replaceState(history.state, "", location.pathname + location.search); } catch (e) {}
       return r ? Links.go(r.k, r.v) : undefined;
     }
     const h = /[#&]([cjpeuk])=([A-Za-z0-9_-]{1,60})/.exec(location.hash || "");
@@ -469,7 +569,7 @@ const App = {
     if (h) { kind = h[1]; val = h[2]; }
     else { const m = /^([cjpeuk])_([A-Za-z0-9_-]{1,60})$/.exec(code); if (m) { kind = m[1]; val = m[2]; } }
     if (!kind) return;
-    try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {}
+    try { history.replaceState(history.state, "", location.pathname + location.search); } catch (e) {}
     return Links.go(kind, val);
   },
 
@@ -480,6 +580,7 @@ const App = {
       if (navigator.serviceWorker) navigator.serviceWorker.addEventListener("message", (e) => {
         const m = e.data;
         if (m && m.type === "open-link" && m.link) return guard("deeplink", () => DeepLink.go(m.link));
+        if (m && m.type === "resub") return guard("push", () => { if (Notif.perm() === "granted") Notif.subscribePush(); });
         if (!m || m.type !== "push-call" || !m.data || !m.data.call) return;
         App.pendingCall = { action: m.action, data: m.data };
         if (Calls.online()) App.resolvePendingCall();
@@ -491,7 +592,7 @@ const App = {
       if (ans || dec) {
         let data = null; try { data = JSON.parse(ans || dec); } catch (e) {}
         u.searchParams.delete("call_answer"); u.searchParams.delete("call_decline");
-        try { history.replaceState(null, "", u.pathname + u.search + u.hash); } catch (e) {}
+        try { history.replaceState(history.state, "", u.pathname + u.search + u.hash); } catch (e) {}
         if (data && data.call) App.pendingCall = { action: ans ? "answer" : "decline", data };
       }
     } catch (e) {}
@@ -550,20 +651,37 @@ const App = {
   connect() {
     if (!Store.token || (App.ws && App.ws.readyState <= 1)) return;
     clearTimeout(App.retryT);
-    const again = () => { if (Store.token) App.retryT = setTimeout(() => App.connect(), Math.min(1000 * 2 ** App.retry++, 15000) * (0.7 + Math.random() * 0.6)); };
+    const again = () => { if (Store.token) { clearTimeout(App.retryT); App.retryT = setTimeout(() => App.connect(), Math.min(1000 * 2 ** App.retry++, 15000) * (0.7 + Math.random() * 0.6)); } };
     let ws;
     try { ws = new WebSocket(CONFIG.WS); } catch (e) { return again(); }
-    App.ws = ws;
+    App.ws = ws; App.lastRx = Date.now();
+    // подключение без ответа дольше 12 с (мёртвая сеть, зависший прокси) — бросаем и пробуем снова: сам браузер ждёт минуты
+    clearTimeout(App.openT);
+    App.openT = setTimeout(() => {
+      if (App.ws !== ws || ws.readyState === 1) return;
+      try { ws.onclose = null; ws.onopen = null; ws.onmessage = null; ws.onerror = null; ws.close(); } catch (e) {}
+      App.ws = null; try { App.setOnline(false); } catch (e) {}
+      again();
+    }, 12000);
     ws.onopen = () => { try { ws.send(JSON.stringify({ type: "auth", token: Store.token, init: INIT })); } catch (e) {} };
     ws.onmessage = (ev) => {
+      App.lastRx = Date.now();
+      if (ev.data === '{"type":"pong"}') return;                              // ответ на ping: нужен только как признак жизни
       let d; try { d = JSON.parse(ev.data); } catch (e) { return; }
       guard("rx", () => Net.add("rx", "msg", (ev.data || "").length));
       if (d.type === "ready") {   // сервер принял токен
+        clearTimeout(App.openT);
         // после переподключения все клиенты возвращаются одновременно (перезапуск сервера, пропал интернет) — разводим запросы по времени
         { const first = !App.wsOnce; App.wsOnce = true; Chats.load(first ? { age: 15000 } : { delay: 200 + Math.random() * 2500 }); }
         App.retry = 0; App.setOnline(true); Chat.sync(); App.sendVis();
         guard("outbox", () => Outbox.flush());       // сообщения, написанные без сети, уходят сами
-        clearInterval(App.pingT); App.pingT = setInterval(() => ws.readyState === 1 && ws.send("ping"), 25000);
+        // пинг раз в 20 с; если сервер молчит больше полутора минут при открытом приложении — соединение мёртвое
+        clearInterval(App.pingT);
+        App.pingT = setInterval(() => {
+          if (App.ws !== ws || ws.readyState !== 1) return;
+          if (Date.now() - App.lastRx > 90000 && document.visibilityState === "visible") return App.drop(ws);
+          try { ws.send("ping"); } catch (e) { App.drop(ws); }
+        }, 20000);
         if (App.pendingCall) guard("pushcall", () => App.resolvePendingCall());
       }
       else if (d.type === "message") { Chat.onMessage(d.message); Chats.onMessage(d.message); guard("notify", () => Notif.onMessage(d.message)); }
@@ -595,7 +713,7 @@ const App = {
     };
     ws.onclose = () => {
       if (App.ws !== ws) return;
-      clearInterval(App.pingT); App.setOnline(false); again();
+      clearInterval(App.pingT); clearTimeout(App.openT); App.setOnline(false); again();
       // сеанс могли завершить на другом устройстве: запрос вернёт 401, и api() сам выведет на экран входа
       if (App.retry >= 2) api("/api/me").catch(() => {});
     };
@@ -691,7 +809,7 @@ const App = {
       "call.js": () => Calls && typeof Calls.start === "function",
       "settings.js": () => Settings && Accounts,
       "rd.js": () => typeof DX !== "undefined" && DX.I && typeof DX.profile === "function",
-      "index.html": () => $("ftabs") && $("chat-fab") && $("tab-av") && $("profile-box") && $("settings-box") && $("up-body") && $("chat-list") && /20261121b/.test([...document.scripts].map((x) => x.src).join(" ")),
+      "index.html": () => $("ftabs") && $("chat-fab") && $("tab-av") && $("profile-box") && $("settings-box") && $("up-body") && $("chat-list") && /20261129a/.test([...document.scripts].map((x) => x.src).join(" ")),
     };
     const bad = Object.keys(chk).filter((k) => !has(chk[k]));
     const miss = (window.__boot && window.__boot.miss || []).filter((x, i, a) => a.indexOf(x) === i && /\.(js|css)$/.test(x));

@@ -4,6 +4,7 @@
 //   Старые тоже работают: https://t.me/бот/приложение?startapp=j_КОД и https://сайт/#j=КОД
 //   Приставки: c — чат по ссылке бизнес-аккаунта, j — приглашение, p — публичная группа/канал, e — набор эмодзи, u — профиль по @имени,
 //   k — закрытая группа/канал по номеру (только для участников). Ссылка на сообщение: p=адрес-123 / k=номер-123 (+ «-s» — открыть медиа).
+//   i — профиль по ID: tg://user?id=123 (так ссылаются боты, как в Telegram), dicegram://user?id=123 и https://сайт/id/123.
 const Links = {
   BASE: "https://dicegram.dpdns.org",                     // единственный домен публичных ссылок
   HOSTS: ["dicegram.dpdns.org"],
@@ -18,6 +19,7 @@ const Links = {
     const single = /(^|[?&])single(=|&|$)/.test(search || "");
     let m;
     if ((m = /^\+([A-Za-z0-9_-]{4,40})$/.exec(p)) || (m = /^joinchat\/([A-Za-z0-9_-]{4,40})$/.exec(p))) return { k: "j", v: m[1] };
+    if ((m = /^id\/(\d{1,18})$/.exec(p))) return { k: "i", v: m[1] };
     if ((m = /^sp\/([A-Za-z0-9_-]{6,40})$/.exec(p))) return { k: "sp", v: m[1] };
     if ((m = /^addemoji\/([A-Za-z0-9_-]{1,60})$/.exec(p))) return { k: "e", v: m[1] };
     if ((m = /^biz\/([A-Za-z0-9_-]{1,60})$/.exec(p))) return { k: "c", v: m[1] };
@@ -29,6 +31,11 @@ const Links = {
   parse(url) {
     let u;
     try { u = new URL(url, location.href); } catch (e) { return null; }
+    if (u.protocol === "tg:" || u.protocol === "dicegram:") {          // tg://user?id=123 — профиль человека по ID (в сообщениях ботов)
+      const id = u.searchParams.get("id");
+      if (/^(user|openmessage)$/i.test(u.hostname) && /^\d{1,18}$/.test(id || "")) return { k: "i", v: id };
+      return null;                                                    // остальные tg://… отдаём системе
+    }
     const host = u.hostname.toLowerCase();
     const tme = /(^|\.)(t\.me|telegram\.me|telegram\.dog)$/.test(host);
     const ours = host === location.hostname.toLowerCase() || Links.HOSTS.includes(host) || tme;
@@ -55,6 +62,7 @@ const Links = {
     if (k === "e") return EmojiPack.open(v);
     if (k === "sp") return Space.joinByCode(v);
     if (k === "u" || k === "n") return Links.mention(v);
+    if (k === "i") return Links.byId(v);
     if (k === "c") {
       try {
         const d = await api("/api/biz/link/" + v);
@@ -95,6 +103,17 @@ const Links = {
       toast(d.public === false ? T("Ссылка скопирована. Она откроется только участникам.") : T("Ссылка скопирована"));
       return d.url;
     } catch (e) { toast(e.message); return null; }
+  },
+  // профиль по ID (внутренний ID человека — тот самый, что видят боты как user.id)
+  async byId(id) {
+    if (!App.user) return;
+    id = +id;
+    if (id === App.user.id) { try { App.go("profile"); } catch (e) {} return; }
+    let d;
+    try { d = await api("/api/user/" + id); }
+    catch (e) { return toast(T("Пользователь не найден")); }
+    if (!d.user || d.user.deleted) return toast(T("Пользователь не найден"));
+    return UserProfile.open(d.user);
   },
   // @имя: человек → профиль, группа или канал → окно с кнопкой «Вступить» (или сразу чат, если вы уже там)
   async mention(name) {

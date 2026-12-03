@@ -106,13 +106,20 @@ const Outbox = {
   async flush() {
     if (Outbox.busy || !Outbox.q.length) return;
     Outbox.busy = true;
+    let stuck = false;
     try {
       for (const m of Outbox.q.slice()) {
-        if (m.file) continue;                 // файл досылается своей загрузкой (кнопка повтора)
-        if (!(await Chat.transmit(m))) break;  // снова нет связи — ждём следующего раза
-      }
+        if (m.file && !(m.sentFid && m.att && m.att.fid)) continue;   // файл ещё грузится — у загрузки свой повтор (докачка сама ждёт сеть)
+        if (m.failed) continue;                                         // ошибку (а не обрыв связи) повторяет только человек, кнопкой
+        const ok = await Chat.transmit(m);
+        if (!ok && m.pending) { stuck = true; break; }                  // снова нет связи — порядок сохраняем и пробуем позже
+      }                                                                 // (отклонённое сервером сообщение очередь не держит)
     } finally { Outbox.busy = false; }
+    // связь на самом деле есть (сокет открыт), а запрос не прошёл — не ждём следующего переподключения, пробуем снова с нарастающей паузой
+    if (stuck) { Outbox.n = Math.min((Outbox.n || 0) + 1, 6); Outbox.kick(Math.min(30000, 2000 * 2 ** (Outbox.n - 1))); }
+    else { Outbox.n = 0; clearTimeout(Outbox.t); }
   },
+  kick(ms) { clearTimeout(Outbox.t); Outbox.t = setTimeout(() => Outbox.flush(), ms); },
 };
 
 const Chat = {
@@ -214,14 +221,13 @@ const Chat = {
         if (Math.abs(dx) > Math.abs(dy) * 1.4 && dx < 0) { sw = { b: st.b, m: Chat.byEl(st.b) }; sw.b.classList.add("swiping"); }
         else { st = null; return; }
       }
-      if (sw) {
-        if (e.cancelable) e.preventDefault();
+      if (sw) {                                  // (прокрутку по вертикали браузер ведёт сам: у пузырей touch-action:pan-y — отменять жест не нужно)
         const d = clamp(dx, -90, 0);
         sw.b.style.transform = `translateX(${d}px)`;
         sw.b.style.setProperty("--sw", String(clamp(-d / 56, 0, 1)));
         if (!sw.hit && -d >= 56) { sw.hit = true; haptic("light"); } else if (sw.hit && -d < 56) sw.hit = false;
       }
-    }, { passive: false });
+    }, { passive: true });                       // не блокирует прокрутку переписки (раньше каждое касание ждало основной поток — лаги на слабых телефонах)
     const end = () => {
       stop();
       if (MsgMenu.ov) MsgMenu.guard = Date.now();
@@ -386,6 +392,7 @@ const Chat = {
   },
 
   async open(peer, opt) {
+    if (peer && peer.hc) { AC.open(); return; }          // служебная группа admin-panel открывается как Admin Center
     Chat.peer = peer; Chat.topic = (opt && opt.topic) || null; Chat.msgs = []; Chat.pins = []; Chat.pinI = 0; Chat.lastDay = ""; Chat.loading = true; Chat.hasMore = false; Chat.loadingMore = false;
     Chat.replyTo = null; Chat.editing = null;
     try { Mentions.pend = []; Mentions.onOpen(peer.id); Mentions.hide(); Mentions.paint(); } catch (e) {}
@@ -393,6 +400,9 @@ const Chat = {
     $("msgs").innerHTML = ""; Editor.clear(); Panel.hide(); Chat.syncMain();
     Nav.open("chat", () => {
       Chat.peer = null; Chat.topic = null; try { Mentions.pend = []; Mentions.hide(); Mentions.paint(); } catch (e) {} MsgMenu.close(true); Panel.hide(); Voice.cancel(); Player.stop(); Editor.clear(); Editor.hideTb();
+      // закрытый чат не должен жить в памяти: картинки, GIF-видео (они крутились бы в скрытом окне и тратили батарею) и сотни сообщений
+      const gone = Chat.msgs;
+      setTimeout(() => { if (!Chat.peer && Chat.msgs === gone) { Chat.msgs = []; $("msgs").innerHTML = ""; } }, 600);
       Chat.replyTo = null; Chat.editing = null; Chats.load({ age: 45000 });   // список и так обновляется по ходу переписки — качаем заново только если он давно не обновлялся
       $("composer").classList.remove("nowrite");
       try { BotUI.sync(); } catch (e) {}
@@ -423,10 +433,11 @@ const Chat = {
   tq() { return Chat.topic ? "&topic=" + Chat.topic.id : ""; },
 
   // Загрузка последних сообщений. keep=true — не прыгать вниз, сохранить положение прокрутки.
-  async fetch(keep) {
+  // quiet — загрузка без отметки «прочитано» (приложение свёрнуто: пока человек не смотрит, собеседник не должен видеть вторую галочку)
+  async fetch(keep, quiet) {
     const p = Chat.peer; if (!p) return;
     try {
-      const d = await api("/api/messages/" + p.id + "?limit=" + PAGE + Chat.tq());
+      const d = await api("/api/messages/" + p.id + "?limit=" + PAGE + Chat.tq() + (quiet ? "&peek=1" : ""));
       if (Chat.peer !== p) return;
       const fresh = d.messages;
       const minId = fresh.length ? fresh[0].id : Infinity;
@@ -435,7 +446,10 @@ const Chat = {
       // сообщения из кэша (_c), которых сервер больше не отдаёт, — удалены, пока нас не было
       const extra = Chat.msgs.filter((m) => !older.includes(m) && !fresh.some((x) => same(m, x)) &&
         (m.pending || m.failed || (m.id && m.id > maxId && !m._c)));
-      const older2 = d.has_more ? older : [];          // сервер отдал всё — значит более старых в чате нет
+      // Пока нас не было, пришло больше сообщений, чем помещается на одной странице: между старыми и свежими остаётся «дыра».
+      // Если свежая страница ни с чем из уже известного не пересекается, старые не оставляем — их подгрузит прокрутка вверх.
+      const joined = fresh.some((x) => Chat.msgs.some((m) => m.id && m.id === x.id));
+      const older2 = d.has_more && joined ? older : [];          // сервер отдал всё — значит более старых в чате нет
       Chat.msgs = older2.concat(fresh, extra);
       if (!older2.length || older2.some((m) => m._c)) Chat.hasMore = !!d.has_more;
       if (d.pins) { Chat.pins = d.pins; Chat.renderPins(); }
@@ -447,7 +461,24 @@ const Chat = {
     }
     finally { if (Chat.peer === p) Chat.loading = false; }
   },
-  sync() { if (Chat.peer && !Chat.loading) Chat.fetch(true); },
+  // обновить открытый чат после обрыва связи / возврата в приложение
+  async sync() {
+    const p = Chat.peer;
+    if (!p || Chat.loading) return;
+    const vis = document.visibilityState === "visible";
+    await Chat.fetch(true, !vis);
+    // человек смотрит на экран: всё, что пришло, пока приложение было свёрнуто, прочитано (счётчик в списке и уведомление гаснут)
+    if (vis && Chat.peer === p && document.visibilityState === "visible") Chats.markRead(p.id);
+  },
+  // входящее увидено на экране: чат помечается прочитанным; подряд пришедшие сообщения — одним запросом
+  ack(pid) {
+    clearTimeout(Chat._ackT);
+    Chat._ackT = setTimeout(async () => {
+      if (!Chat.peer || Chat.peer.id !== pid || document.visibilityState !== "visible") return;
+      Chats.markRead(pid);
+      try { await api("/api/read/" + pid, { method: "POST", body: {} }); } catch (e) {}
+    }, 120);
+  },
 
   async more() {
     const p = Chat.peer;
@@ -694,9 +725,7 @@ const Chat = {
     Chat.msgs.push(m); Chat.append(m);
     if (m.sender !== App.user.id) {
       haptic("light");
-      if (document.visibilityState === "visible") {
-        try { await api("/api/read/" + pid, { method: "POST", body: {} }); Chats.markRead(pid); } catch (e) {}
-      }
+      if (document.visibilityState === "visible") Chat.ack(pid);
     }
   },
   onEdit(m) {
@@ -801,6 +830,8 @@ const Chat = {
       const old = m.att ? { url: m.att.url, turl: m.att.turl } : null;
       Object.assign(m, d.message, { pending: false, failed: false, up: null, file: null });
       Chat.keepLocal(m, old);
+      // локальные копии файла (blob:) больше не нужны, кроме тех, что оставлены в ленте, — освобождаем память (особенно у больших файлов)
+      if (old) [old.url, old.turl].forEach((u) => { if (u && /^blob:/.test(u) && !(m.att && (m.att.url === u || m.att.turl === u))) setTimeout(() => { try { URL.revokeObjectURL(u); } catch (e) {} }, 4000); });
       Chats.upsert(Chats.byId(peer.id) ? Chats.byId(peer.id).peer : peer, m, false);
       if (peer.gk === "group" && peer.slow && peer.role === "member") Chat.slowMark(peer, peer.slow);
       Outbox.done(m);
@@ -809,6 +840,7 @@ const Chat = {
       if (/Нет связи с сервером|Сервер не отвечает/.test(e.message || "")) {
         // нет сети — сообщение остаётся «отправляется…» (часики) и уйдёт само, как только связь вернётся
         m.pending = true; m.failed = false; Outbox.add(m);
+        if (!Outbox.busy) Outbox.kick(2000);                          // отправка из окна ввода не прошла: повторим сами, а не будем ждать переподключения
       } else {
         m.pending = false; m.failed = true; Outbox.done(m);
         const need = e.data && e.data.need_pay;

@@ -1,0 +1,351 @@
+/* winter.css — зимнее оформление Dicegram и событие WINTER FEST 2026.
+   Работает только когда у человека включена зима: у <html> есть класс «winter» (его ставит winter.js).
+   Без этого класса ничего здесь не действует — у остальных людей мессенджер выглядит как раньше.
+   Правила: тяжёлые эффекты (размытие, анимации) выключаются в «Энергосбережении» (html.eco-anim, html.no-blur, html.lite). */
+
+/* ═════════ 1. ЗИМНЯЯ ПАЛИТРА — оттенки синего ═════════ */
+html.winter{
+  --wf-ice:#BFE6FF;--wf-sky:#58B4FF;--wf-deep:#1F5FD6;--wf-glass:rgba(24,44,78,.58);--wf-glass-b:rgba(255,255,255,.10);
+  --wf-flake:#8FD0FF;
+}
+html.winter[data-theme="dark"]{
+  --bg:#0A1424;--surface:#122036;--raised:#1A2D4A;--line:#243A5C;--dim:#8EA6C8;--list-bg:#0A1424;
+  --bubble-in:#17294A;--field-line:#34507C99;--pill-bg:rgba(6,14,28,.5);
+  --dock-bg:rgba(18,32,54,.92);--hair:rgba(160,205,255,.09);--press:rgba(150,200,255,.07);
+  --wp-bg:linear-gradient(160deg,#0B1A30,#0F2442 55%,#0A1830);
+  --sh-dock:0 0 0 1px rgba(160,205,255,.10),0 14px 30px -10px rgba(0,8,30,.7);
+}
+html.winter[data-theme="light"]{
+  --bg:#E6F1FC;--surface:#FFFFFF;--raised:#EAF3FD;--line:#D2E3F6;--dim:#5C7A9E;--list-bg:#F4F9FF;
+  --bubble-in:#FFFFFF;--field-line:#B8CFEA;--pill:#E4EFFB;--pill-bg:rgba(40,70,120,.34);
+  --dock-bg:rgba(255,255,255,.94);--hair:rgba(30,70,130,.09);--press:rgba(30,90,170,.06);
+  --wp-bg:linear-gradient(160deg,#D4E8FB,#E3F1FD 55%,#F1F8FF);
+  --sh-dock:0 0 0 1px rgba(30,80,150,.08),0 12px 26px -10px rgba(30,80,160,.30);
+}
+/* акцент меняем только у стандартного синего; выбранные цвета (розовый, зелёный…) остаются как есть */
+html.winter[data-theme="dark"][data-acc="blue"]{--accent:#58B4FF;--accent-2:#2F7FEA}
+html.winter[data-theme="light"][data-acc="blue"]{--accent:#2A88F0;--accent-2:#1B6AD2}
+
+/* ═════════ 2. СТЕКЛЯННЫЕ ЭЛЕМЕНТЫ ═════════ */
+html.winter .card2,html.winter .dx-accs{
+  background-image:linear-gradient(180deg,rgba(255,255,255,.055),rgba(255,255,255,0) 60%);
+  box-shadow:inset 0 1px 0 var(--wf-glass-b),0 1px 0 rgba(0,0,0,.04)}
+html.winter[data-theme="light"] .card2,html.winter[data-theme="light"] .dx-accs{
+  background-image:linear-gradient(180deg,rgba(255,255,255,.9),rgba(235,245,255,.55));box-shadow:inset 0 1px 0 #fff,0 1px 3px rgba(30,80,150,.07)}
+html.winter .tabbar{background:var(--dock-bg)!important;-webkit-backdrop-filter:blur(18px) saturate(1.5)!important;backdrop-filter:blur(18px) saturate(1.5)!important;
+  box-shadow:var(--sh-dock),inset 0 1px 0 var(--wf-glass-b)!important}
+html.winter .s2-card,html.winter .sheet .sh-card,html.winter .menu-pop,html.winter .ctx{
+  background:color-mix(in srgb,var(--surface) 86%,transparent)!important;-webkit-backdrop-filter:blur(22px) saturate(1.4);backdrop-filter:blur(22px) saturate(1.4);
+  box-shadow:0 -1px 0 var(--wf-glass-b),0 -20px 50px -20px rgba(0,10,40,.55)}
+html.winter .tgh,html.winter .phead{-webkit-backdrop-filter:blur(14px) saturate(1.3);backdrop-filter:blur(14px) saturate(1.3)}
+html.winter[data-theme="dark"] .phead{background:color-mix(in srgb,var(--surface) 90%,transparent)}
+html.winter .sbar{background:color-mix(in srgb,var(--pill) 80%,transparent);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+html.no-blur.winter .tabbar,html.no-blur.winter .s2-card,html.no-blur.winter .tgh,html.no-blur.winter .phead,html.no-blur.winter .sbar{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+html.no-blur.winter .s2-card{background:var(--surface)!important}
+/* исходящие сообщения — ледяной градиент */
+html.winter[data-acc="blue"] .msg.out .bub,html.winter[data-acc="blue"] .bubble.out{box-shadow:inset 0 1px 0 rgba(255,255,255,.18)}
+
+/* ═════════ 3. СНЕГ: холст на весь экран ═════════ */
+#wf-snow{position:fixed;inset:0;width:100%;height:100%;z-index:95;pointer-events:none;display:block}
+.wf-ban .wfb-snow,.wf-hero .wfb-snow{position:absolute;inset:0;overflow:hidden;pointer-events:none;border-radius:inherit}
+.wfb-snow i{position:absolute;top:-10px;left:var(--x);width:var(--s);height:var(--s);border-radius:50%;background:#fff;opacity:var(--o);
+  animation:wfFall var(--t) linear var(--d) infinite;will-change:transform}
+@keyframes wfFall{0%{transform:translate3d(0,-10px,0)}50%{transform:translate3d(var(--w),90px,0)}100%{transform:translate3d(0,190px,0)}}
+html.eco-anim .wfb-snow i,html.lite .wfb-snow i{animation:none;top:calc(var(--y,.3)*100%);opacity:.5}
+@media (prefers-reduced-motion:reduce){.wfb-snow i{animation:none;top:calc(var(--y,.3)*100%)}}
+
+/* ═════════ 4. АНИМАЦИИ ОТКРЫТИЯ ЧАТА ═════════ */
+html.winter #chat.open .msgs-wrap{animation:wfChatIn .46s cubic-bezier(.2,.85,.25,1) both}
+html.winter #chat.open .msgs>*:nth-last-child(-n+7){animation:wfMsgIn .5s cubic-bezier(.2,.9,.3,1.1) both;animation-delay:calc(var(--wi,0)*35ms + 90ms)}
+html.winter #chat.open .msgs>*:nth-last-child(1){--wi:6}html.winter #chat.open .msgs>*:nth-last-child(2){--wi:5}
+html.winter #chat.open .msgs>*:nth-last-child(3){--wi:4}html.winter #chat.open .msgs>*:nth-last-child(4){--wi:3}
+html.winter #chat.open .msgs>*:nth-last-child(5){--wi:2}html.winter #chat.open .msgs>*:nth-last-child(6){--wi:1}
+html.winter #chat.open .phead{animation:wfHeadIn .42s cubic-bezier(.2,.85,.25,1) both}
+html.winter #chat.open::after{content:"";position:absolute;inset:0;z-index:4;pointer-events:none;
+  background:linear-gradient(115deg,transparent 30%,rgba(190,230,255,.20) 48%,rgba(255,255,255,.28) 50%,rgba(190,230,255,.20) 52%,transparent 70%);
+  transform:translateX(-120%);animation:wfFrost .9s ease-out .12s 1 both}
+@keyframes wfChatIn{from{opacity:.0;transform:translateY(16px) scale(.985)}to{opacity:1;transform:none}}
+@keyframes wfMsgIn{from{opacity:0;transform:translateY(14px) scale(.96)}to{opacity:1;transform:none}}
+@keyframes wfHeadIn{from{opacity:.4;transform:translateY(-8px)}to{opacity:1;transform:none}}
+@keyframes wfFrost{0%{transform:translateX(-120%);opacity:1}100%{transform:translateX(120%);opacity:0}}
+/* раздел «Настройки» и страницы: мягкое появление карточек */
+html.winter .view.active .card2{animation:wfCard .42s cubic-bezier(.2,.85,.25,1) both}
+@keyframes wfCard{from{opacity:.0;transform:translateY(8px)}to{opacity:1;transform:none}}
+html.eco-anim.winter #chat.open .msgs-wrap,html.eco-anim.winter #chat.open .msgs>*,html.eco-anim.winter #chat.open .phead,html.eco-anim.winter #chat.open::after,html.eco-anim.winter .view.active .card2,
+html.lite.winter #chat.open .msgs-wrap,html.lite.winter #chat.open .msgs>*,html.lite.winter #chat.open .phead,html.lite.winter #chat.open::after,html.lite.winter .view.active .card2{animation:none!important}
+@media (prefers-reduced-motion:reduce){html.winter #chat.open .msgs-wrap,html.winter #chat.open .msgs>*,html.winter #chat.open .phead,html.winter #chat.open::after,html.winter .view.active .card2{animation:none!important}}
+
+/* ═════════ 5. ЗИМНИЕ АВАТАРКИ ПО УМОЛЧАНИЮ И ЗАГРУЗКА ═════════ */
+html.winter .av.def:not(.ltr){background:linear-gradient(160deg,#9AD9FF,#4D86FF)}
+html.winter .av.def.ltr:not(.wf-f){position:relative}
+html.winter .av.def.ltr:not(.wf-f)::after{content:"";position:absolute;inset:0;pointer-events:none;opacity:.55;
+  background:radial-gradient(circle at 24% 22%,#fff 0 1.2px,transparent 2.4px),radial-gradient(circle at 74% 30%,#fff 0 1px,transparent 2px),radial-gradient(circle at 58% 76%,#fff 0 1.4px,transparent 2.6px),radial-gradient(circle at 18% 68%,#fff 0 .9px,transparent 1.8px),radial-gradient(circle at 86% 74%,#fff 0 1px,transparent 2px)}
+/* колесо загрузки — снежинка */
+html.winter #boot .spin,html.winter .tt-spin{border:0!important;background:center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2358B4FF' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 2v20M3.3 7l17.4 10M3.3 17 20.7 7'/%3E%3Cpath d='m9.5 3.6 2.5 2.4 2.5-2.4M9.5 20.4 12 18l2.500 2.400M3.600 9.600l3.200 1M3.600 9.600l1.400 3.200M20.400 14.400l-3.200-1M20.400 14.400l-1.400-3.200M3.600 14.400l3.200-1M3.600 14.400l1.400-3.200M20.400 9.600l-3.200 1M20.400 9.600l-1.400 3.200'/%3E%3C/svg%3E");
+  filter:drop-shadow(0 0 6px rgba(88,180,255,.55))}
+html.winter #boot .spin{width:46px;height:46px}
+html.winter .tt-spin{width:18px;height:18px}
+html.winter #splash{background:linear-gradient(162deg,#7cc8ff 0%,#2f86ff 46%,#1a3fd2 100%)}
+html.winter #splash .sp-logo::before{content:"";width:92px;height:92px;border-radius:50%;background:center/cover url("winter_icon_192.png");box-shadow:0 10px 30px rgba(5,18,92,.4);margin-bottom:6px}
+
+/* ═════════ 6. РАМКИ АВАТАРА (Оформление → Рамки) ═════════ */
+.av.wf-f{overflow:visible;position:relative;--wr:2.5px}
+.av.wf-f.sm{--wr:2px}.av.wf-f.xl,.av.wf-f.lg{--wr:4px}
+.av.wf-f>img{border-radius:50%}
+.av.wf-f::after{content:"";position:absolute;inset:calc(var(--wr)*-1 - 1.5px);border-radius:50%;pointer-events:none;z-index:2;background:var(--wf-ring,transparent);
+  -webkit-mask:radial-gradient(farthest-side,transparent calc(100% - var(--wr)),#000 calc(100% - var(--wr) + .6px));mask:radial-gradient(farthest-side,transparent calc(100% - var(--wr)),#000 calc(100% - var(--wr) + .6px))}
+.av.wf-f::before{content:"";position:absolute;inset:calc(var(--wr)*-1 - 1.5px);border-radius:50%;pointer-events:none;z-index:1;box-shadow:var(--wf-glow,none)}
+.av.wf-fr_snow{--wf-ring:conic-gradient(#fff,#BFE6FF,#fff,#8FD0FF,#fff,#BFE6FF,#fff);--wf-glow:0 0 9px 1px rgba(150,210,255,.7)}
+.av.wf-fr_frost{--wf-ring:conic-gradient(#E9F8FF,#7FDCFF,#fff,#5AC0F5,#E9F8FF,#9BE6FF,#fff,#7FDCFF,#E9F8FF);--wf-glow:0 0 12px 2px rgba(110,215,255,.65)}
+.av.wf-fr_candy{--wf-ring:repeating-conic-gradient(#FF4D6D 0 12deg,#fff 12deg 24deg)}
+.av.wf-fr_candy::after{animation:wfSpin 14s linear infinite}
+.av.wf-fr_garland{--wf-ring:repeating-conic-gradient(#FF5A5A 0 10deg,transparent 10deg 36deg,#FFD24D 36deg 46deg,transparent 46deg 72deg);--wf-glow:0 0 0 .5px rgba(60,160,100,.9)}
+.av.wf-fr_garland::before{box-shadow:none;background:var(--wf-b,none);-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - var(--wr)),#000 calc(100% - var(--wr) + .6px));mask:radial-gradient(farthest-side,transparent calc(100% - var(--wr)),#000 calc(100% - var(--wr) + .6px));
+  --wf-b:repeating-conic-gradient(from 18deg,#5ADF8C 0 10deg,transparent 10deg 36deg,#5AA8FF 36deg 46deg,transparent 46deg 72deg);animation:wfBlink 1.3s steps(1) infinite}
+.av.wf-fr_garland::after{animation:wfBlink 1.3s steps(1) infinite reverse}
+.av.wf-fr_gold{--wf-ring:conic-gradient(#FFE08A,#FFB52E,#FFF3C4,#E39A12,#FFE08A,#FFB52E,#FFF3C4,#E39A12,#FFE08A);--wf-glow:0 0 14px 2px rgba(255,190,60,.6)}
+.av.wf-fr_gold::after{animation:wfSpin 9s linear infinite}
+.av.wf-fr_crystal{--wf-ring:conic-gradient(#DFF4FF,#59B8FF 12%,#FFFFFF 25%,#7AA8FF 38%,#DFF4FF 50%,#59B8FF 62%,#FFFFFF 75%,#7AA8FF 88%,#DFF4FF);--wf-glow:0 0 14px 2px rgba(110,180,255,.7)}
+.av.wf-fr_crystal::after{animation:wfSpin 12s linear infinite}
+.av.wf-fr_queen{--wr:3px;--wf-ring:conic-gradient(#FFE9A8,#BFE6FF,#fff,#FFC94D,#BFE6FF,#FFE9A8,#fff,#FFC94D,#FFE9A8);--wf-glow:0 0 16px 3px rgba(190,230,255,.7),0 0 8px 1px rgba(255,200,80,.6)}
+.av.wf-fr_queen.xl,.av.wf-fr_queen.lg{--wr:5px}
+.av.wf-fr_queen::before{inset:auto;left:50%;top:calc(var(--wr)*-1 - 38%);width:56%;height:44%;margin-left:-28%;border-radius:0;box-shadow:none;z-index:3;
+  background:center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 26'%3E%3Cpath d='M3 22 1.500 6l9 7L20 2l9.500 11 9-7L37 22z' fill='%23FFD25E' stroke='%23B8780C' stroke-width='1.200' stroke-linejoin='round'/%3E%3Cpath d='M3 22h34v3H3z' fill='%23E9A82A' stroke='%23B8780C' stroke-width='1'/%3E%3Ccircle cx='20' cy='4' r='2' fill='%23BFE6FF'/%3E%3Ccircle cx='1.500' cy='6' r='1.600' fill='%23fff'/%3E%3Ccircle cx='38.500' cy='6' r='1.600' fill='%23fff'/%3E%3Ccircle cx='20' cy='17' r='2.200' fill='%2358B4FF'/%3E%3C/svg%3E");filter:drop-shadow(0 2px 3px rgba(0,0,0,.35))}
+.av.wf-fr_queen::after{animation:wfSpin 16s linear infinite}
+@keyframes wfSpin{to{transform:rotate(360deg)}}
+@keyframes wfBlink{0%{opacity:1}50%{opacity:.18}100%{opacity:1}}
+html.eco-anim .av.wf-f::before,html.eco-anim .av.wf-f::after,html.lite .av.wf-f::before,html.lite .av.wf-f::after{animation:none!important}
+/* в длинных списках (чаты, участники) кольца не крутятся — только в профиле и шапках */
+.chrow .av.wf-f::after,.chrow .av.wf-f::before,.nm-row .av.wf-f::after,.nm-row .av.wf-f::before,.msgs .av.wf-f::after,.msgs .av.wf-f::before{animation:none!important}
+.chrow .av.wf-f::before,.nm-row .av.wf-f::before{box-shadow:none}
+
+/* ═════════ 7. ЗНАЧКИ ПРОФИЛЯ ═════════ */
+.wf-bd{display:inline-block;width:1.12em;height:1.12em;vertical-align:-.2em;margin-left:.22em;flex:none;filter:drop-shadow(0 1px 2px rgba(20,60,140,.35))}
+.wf-bd.md{width:22px;height:22px}
+.wf-bd.lg{width:30px;height:30px}
+.wf-note{display:flex;align-items:center;gap:11px;margin:10px 18px 4px;color:var(--dim);font-size:13px;line-height:1.4}
+.wf-note .wf-bd{margin:0;width:26px;height:26px}
+.wf-note b{display:block;color:var(--text);font-size:14px;font-weight:700;margin-bottom:1px}
+
+/* ═════════ 8. ФОНЫ И ЭФФЕКТЫ ПРОФИЛЯ ═════════ */
+.pf-hero.pat-snow{--pat:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' fill='none' stroke='white' stroke-width='1.2' stroke-linecap='round'%3E%3Cpath d='M14 8v12M8 14h12M9.800 9.800l8.400 8.400M18.200 9.800l-8.400 8.400'/%3E%3Cpath d='M46 40v10M41 45h10M42.500 41.500l7 7M49.500 41.500l-7 7'/%3E%3Ccircle cx='50' cy='12' r='1.400' fill='white' stroke='none'/%3E%3Ccircle cx='10' cy='48' r='1.200' fill='white' stroke='none'/%3E%3Ccircle cx='30' cy='30' r='1' fill='white' stroke='none'/%3E%3C/svg%3E");--pat-s:64px;--pat-o:.16}
+.pf-hero.pat-aurora{--pat:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='80' height='80'%3E%3Cpath d='M0 40q20-24 40 0t40 0' fill='none' stroke='white' stroke-width='1.100'/%3E%3Cpath d='M0 60q20-24 40 0t40 0' fill='none' stroke='white' stroke-width='.8'/%3E%3C/svg%3E");--pat-s:80px;--pat-o:.12}
+.pf-hero.pat-candy{--pat:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40'%3E%3Cpath d='M-4 4 4-4M0 40 40 0M36 44l8-8' stroke='white' stroke-width='5'/%3E%3C/svg%3E");--pat-s:40px;--pat-o:.14}
+.pf-hero.pat-cabin{--pat:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='60' fill='none' stroke='white' stroke-width='1.200' stroke-linejoin='round'%3E%3Cpath d='M8 22 16 14l8 8v10H8z'/%3E%3Cpath d='M38 50l6-14 6 14zM41 50l3-7 3 7'/%3E%3Ccircle cx='44' cy='14' r='3'/%3E%3C/svg%3E");--pat-s:60px;--pat-o:.12}
+.pf-hero.pat-wnight{--pat:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='56'%3E%3Ccircle cx='8' cy='10' r='1' fill='white'/%3E%3Ccircle cx='34' cy='6' r='.7' fill='white'/%3E%3Ccircle cx='48' cy='26' r='1.200' fill='white'/%3E%3Ccircle cx='20' cy='34' r='.8' fill='white'/%3E%3Ccircle cx='42' cy='48' r='1' fill='white'/%3E%3Cpath d='M14 46l1 3 3 1-3 1-1 3-1-3-3-1 3-1z' fill='white'/%3E%3C/svg%3E");--pat-s:56px;--pat-o:.5}
+/* слой эффектов профиля */
+.pf-hero.wf-fxo{position:relative;isolation:isolate}
+.wf-fx{position:absolute;inset:0;z-index:-1;pointer-events:none;overflow:hidden;border-radius:inherit}
+.wf-fx i{position:absolute;display:block}
+.wf-fx.snow i{top:-8px;left:var(--x);width:var(--s);height:var(--s);border-radius:50%;background:#fff;opacity:var(--o);animation:wfFall2 var(--t) linear var(--d) infinite}
+@keyframes wfFall2{0%{transform:translate3d(0,0,0)}50%{transform:translate3d(var(--w),130px,0)}100%{transform:translate3d(0,260px,0)}}
+.wf-fx.flakes i{left:var(--x);top:var(--y);width:var(--s);height:var(--s);color:#fff;opacity:.75;animation:wfOrbit var(--t) ease-in-out var(--d) infinite}
+.wf-fx.flakes i svg{width:100%;height:100%;display:block;animation:wfSpin calc(var(--t)*1.6) linear infinite}
+@keyframes wfOrbit{0%,100%{transform:translate(0,0)}25%{transform:translate(14px,-10px)}50%{transform:translate(0,-18px)}75%{transform:translate(-14px,-8px)}}
+.wf-fx.glow::before{content:"";position:absolute;inset:-20%;background:radial-gradient(closest-side at 50% 38%,rgba(150,215,255,.55),rgba(80,160,255,.18) 55%,transparent 75%);animation:wfPulse 3.6s ease-in-out infinite}
+.wf-fx.glow::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 36px 2px rgba(170,225,255,.45)}
+@keyframes wfPulse{0%,100%{opacity:.55;transform:scale(.94)}50%{opacity:1;transform:scale(1.06)}}
+.wf-fx.sparkle i{left:var(--x);top:var(--y);width:var(--s);height:var(--s);background:center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 1c.8 6.500 3.500 10.200 11 11-7.500.8-10.200 4.500-11 11-.8-6.500-3.500-10.200-11-11C8.500 11.200 11.200 7.500 12 1z' fill='white'/%3E%3C/svg%3E");
+  opacity:0;animation:wfTw 2.6s ease-in-out var(--d) infinite}
+@keyframes wfTw{0%,100%{opacity:0;transform:scale(.3) rotate(0)}50%{opacity:.95;transform:scale(1) rotate(45deg)}}
+.wf-fx.aurora::before,.wf-fx.aurora::after{content:"";position:absolute;left:-30%;right:-30%;height:70%;filter:blur(22px);opacity:.6;mix-blend-mode:screen}
+.wf-fx.aurora::before{top:-10%;background:linear-gradient(90deg,transparent,rgba(80,255,190,.75),rgba(90,170,255,.7),transparent);animation:wfAur 9s ease-in-out infinite}
+.wf-fx.aurora::after{top:15%;background:linear-gradient(90deg,transparent,rgba(190,110,255,.6),rgba(80,230,255,.65),transparent);animation:wfAur 12s ease-in-out -4s infinite reverse}
+@keyframes wfAur{0%,100%{transform:translateX(-14%) skewY(-4deg)}50%{transform:translateX(14%) skewY(5deg)}}
+html.eco-anim .wf-fx i,html.eco-anim .wf-fx::before,html.eco-anim .wf-fx::after,html.lite .wf-fx i,html.lite .wf-fx::before,html.lite .wf-fx::after{animation:none!important}
+html.eco-anim .wf-fx.snow i,html.lite .wf-fx.snow i{top:calc(var(--y,.2)*100%)}
+html.eco-anim .wf-fx.sparkle i,html.lite .wf-fx.sparkle i{opacity:.7}
+
+/* ═════════ 9. ПЛАШКА WINTER FEST В НАСТРОЙКАХ ═════════ */
+.wf-ban{position:relative;display:block;width:calc(100% - 28px);margin:6px 14px 14px;padding:16px 16px 14px;border-radius:22px;text-align:left;color:#fff;overflow:hidden;isolation:isolate;
+  background:radial-gradient(120% 90% at 85% -10%,rgba(160,220,255,.55),transparent 55%),linear-gradient(150deg,#2B7FF0 0%,#1B4FC9 55%,#16358F 100%);
+  box-shadow:0 10px 28px -8px rgba(30,90,220,.55),inset 0 1px 0 rgba(255,255,255,.35);-webkit-tap-highlight-color:transparent;transition:transform .15s}
+.wf-ban:active{transform:scale(.985)}
+.wf-ban::before{content:"";position:absolute;right:-26px;top:-30px;width:150px;height:150px;border-radius:50%;z-index:-1;background:radial-gradient(closest-side,rgba(255,255,255,.28),transparent);}
+.wf-ban .wfb-snow{z-index:-1}
+.wf-ban-h{display:flex;align-items:center;gap:12px}
+.wf-ban-h .wf-logo{width:46px;height:46px;border-radius:15px;flex:none;box-shadow:0 4px 14px rgba(5,20,90,.4)}
+.wf-ban-h b{display:block;font-size:17px;font-weight:800;letter-spacing:.02em;line-height:1.15}
+.wf-ban-h small{display:block;margin-top:3px;font-size:12.5px;line-height:1.35;opacity:.88;font-weight:500}
+.wf-ban-st{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-top:13px}
+.wf-chip{display:flex;flex-direction:column;align-items:center;gap:1px;padding:8px 2px 7px;border-radius:13px;background:rgba(255,255,255,.14);box-shadow:inset 0 0 0 1px rgba(255,255,255,.12);min-width:0}
+.wf-chip em{font-style:normal;font-size:15px;line-height:1.1}
+.wf-chip b{font-size:14px;font-weight:800;line-height:1.2;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wf-chip small{font-size:9.5px;opacity:.8;font-weight:600;text-transform:uppercase;letter-spacing:.03em}
+.wf-chip.rd b{color:#FFE08A}
+.wf-ban-btns{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin-top:11px}
+.wf-b{display:flex;flex-direction:column;align-items:center;gap:3px;padding:9px 2px 8px;border-radius:13px;background:rgba(255,255,255,.92);color:#1B4FC9;font-weight:700;font-size:12px;box-shadow:0 3px 10px rgba(5,20,90,.25);position:relative;transition:transform .12s}
+.wf-b:active{transform:scale(.94)}
+.wf-b em{font-style:normal;font-size:18px;line-height:1}
+.wf-b i.dot{position:absolute;right:7px;top:6px;min-width:16px;height:16px;padding:0 4px;border-radius:9px;background:#FF5468;color:#fff;font:700 10px/16px system-ui;text-align:center;font-style:normal}
+.wf-ban.off{background:linear-gradient(150deg,#5a7596,#3d5370)}
+.wf-over{margin-top:10px;padding:8px 12px;border-radius:12px;background:rgba(0,0,0,.2);font-size:12.5px;text-align:center}
+.irow .ic.wfi{background:linear-gradient(145deg,#6FC3FF,#2F7BFF)}
+
+/* ═════════ 10. СТРАНИЦА WINTER FEST ═════════ */
+.wf-pg .spg-body{background:var(--bg)}
+.wf-hero{position:relative;margin:12px 14px 6px;padding:18px 16px 16px;border-radius:24px;color:#fff;overflow:hidden;isolation:isolate;
+  background:radial-gradient(110% 80% at 90% -15%,rgba(170,225,255,.6),transparent 55%),linear-gradient(155deg,#2D84F5 0%,#1D52CC 52%,#15318A 100%);box-shadow:0 12px 30px -10px rgba(30,90,220,.6),inset 0 1px 0 rgba(255,255,255,.35)}
+.wf-hero .wfb-snow{z-index:-1}
+.wf-hero-top{display:flex;align-items:center;gap:14px}
+.wf-ring{--p:0;position:relative;width:78px;height:78px;border-radius:50%;flex:none;display:grid;place-items:center;
+  background:conic-gradient(#fff calc(var(--p)*1%),rgba(255,255,255,.2) 0);}
+.wf-ring::before{content:"";position:absolute;inset:6px;border-radius:50%;background:#1F5BD6;box-shadow:inset 0 0 0 1px rgba(255,255,255,.18)}
+.wf-ring b{position:relative;font-size:26px;font-weight:800;line-height:1}
+.wf-ring small{position:absolute;bottom:13px;font-size:8.500px;font-weight:700;letter-spacing:.06em;opacity:.8;text-transform:uppercase}
+.wf-bal{flex:1;min-width:0}
+.wf-bal small{display:block;font-size:12px;opacity:.85;font-weight:600}
+.wf-bal b{display:flex;align-items:center;gap:7px;font-size:34px;font-weight:800;letter-spacing:-.02em;line-height:1.1}
+.wf-bal b svg{width:28px;height:28px;flex:none;filter:drop-shadow(0 0 8px rgba(190,230,255,.9))}
+.wf-bal span{display:block;font-size:12px;opacity:.82;margin-top:2px}
+.wf-xp{margin-top:14px}
+.wf-xp-l{display:flex;justify-content:space-between;font-size:12px;opacity:.9;font-weight:600;margin-bottom:5px}
+.wf-bar{height:8px;border-radius:5px;background:rgba(255,255,255,.22);overflow:hidden}
+.wf-bar>i{display:block;height:100%;width:var(--p,0%);border-radius:5px;background:linear-gradient(90deg,#BFE6FF,#fff);transition:width .5s cubic-bezier(.2,.8,.2,1)}
+.wf-meta{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+.wf-meta span{padding:6px 11px;border-radius:99px;background:rgba(255,255,255,.16);font-size:12px;font-weight:600;white-space:nowrap}
+.wf-tabs{display:flex;gap:8px;padding:10px 14px 6px;overflow-x:auto;scrollbar-width:none;position:sticky;top:0;z-index:4;background:var(--bg)}
+.wf-tabs::-webkit-scrollbar{display:none}
+.wf-tabs button{flex:none;padding:8px 14px;border-radius:99px;background:var(--pill,var(--surface));color:var(--dim);font-weight:700;font-size:14px;position:relative;transition:background .2s,color .2s,transform .12s;white-space:nowrap}
+.wf-tabs button:active{transform:scale(.95)}
+.wf-tabs button.on{background:var(--accent);color:#fff;box-shadow:0 4px 14px color-mix(in srgb,var(--accent) 40%,transparent)}
+.wf-tabs button i{position:absolute;right:-3px;top:-4px;min-width:17px;height:17px;padding:0 4px;border-radius:9px;background:#FF5468;color:#fff;font:700 10px/17px system-ui;text-align:center;font-style:normal}
+.wf-sec{margin:14px 18px 6px;font-size:13px;font-weight:700;color:var(--dim);text-transform:uppercase;letter-spacing:.04em;display:flex;align-items:center;justify-content:space-between}
+.wf-sec small{font-weight:600;text-transform:none;letter-spacing:0;font-size:12px}
+/* задания */
+.wf-task{display:flex;align-items:center;gap:12px;padding:12px 14px}
+.wf-task+.wf-task{border-top:1px solid var(--line)}
+.wf-task .ti{width:40px;height:40px;border-radius:13px;flex:none;display:grid;place-items:center;font-size:20px;background:color-mix(in srgb,var(--accent) 14%,var(--raised))}
+.wf-task.ok .ti{background:linear-gradient(145deg,#52D6A0,#1FA97A)}
+.wf-task .tx{flex:1;min-width:0}
+.wf-task .tx b{display:block;font-size:15px;font-weight:700;line-height:1.25}
+.wf-task .tx small{display:block;font-size:12.5px;color:var(--dim);margin:1px 0 6px}
+.wf-task .wf-bar{height:6px;background:color-mix(in srgb,var(--dim) 22%,transparent)}
+.wf-task .wf-bar>i{background:linear-gradient(90deg,var(--accent-2),var(--accent))}
+.wf-task.ok .wf-bar>i{background:linear-gradient(90deg,#1FA97A,#52D6A0)}
+.wf-task .pr{font-size:11.5px;color:var(--dim);margin-top:4px;font-weight:600}
+.wf-claim{flex:none;min-width:74px;padding:8px 10px;border-radius:12px;font-weight:800;font-size:13px;background:color-mix(in srgb,var(--accent) 16%,transparent);color:var(--accent);text-align:center;white-space:nowrap;transition:transform .12s}
+.wf-claim:active{transform:scale(.94)}
+.wf-claim.go{background:linear-gradient(135deg,var(--accent-2),var(--accent));color:#fff;box-shadow:0 4px 12px color-mix(in srgb,var(--accent) 40%,transparent);animation:wfGlow 1.8s ease-in-out infinite}
+.wf-claim.done{background:transparent;color:var(--mint);box-shadow:none;animation:none}
+.wf-claim.dis{opacity:.7}
+@keyframes wfGlow{0%,100%{box-shadow:0 4px 12px color-mix(in srgb,var(--accent) 35%,transparent)}50%{box-shadow:0 4px 20px color-mix(in srgb,var(--accent) 70%,transparent)}}
+html.eco-anim .wf-claim.go,html.lite .wf-claim.go{animation:none}
+/* уровни */
+.wf-lv{display:flex;gap:12px;padding:12px 14px;align-items:flex-start}
+.wf-lv+.wf-lv{border-top:1px solid var(--line)}
+.wf-lv .n{width:42px;height:42px;border-radius:50%;flex:none;display:grid;place-items:center;font-weight:800;font-size:16px;background:var(--raised);color:var(--dim);box-shadow:inset 0 0 0 2px var(--line)}
+.wf-lv.cur .n{background:linear-gradient(145deg,#6FC3FF,#2F7BFF);color:#fff;box-shadow:0 4px 14px rgba(60,140,255,.5)}
+.wf-lv.claimed .n{background:linear-gradient(145deg,#52D6A0,#1FA97A);color:#fff;box-shadow:none}
+.wf-lv.ready .n{background:linear-gradient(145deg,#FFD25E,#F59A12);color:#fff;box-shadow:0 4px 14px rgba(245,154,18,.5)}
+.wf-lv .tx{flex:1;min-width:0}
+.wf-lv .tx b{display:block;font-size:14.5px;font-weight:700}
+.wf-lv .tx small{display:block;font-size:12px;color:var(--dim);margin-top:1px}
+.wf-rw{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}
+.wf-rw span{display:inline-flex;align-items:center;gap:5px;padding:4px 9px;border-radius:99px;background:color-mix(in srgb,var(--accent) 12%,var(--raised));font-size:12.5px;font-weight:700}
+.wf-rw span.nft{background:linear-gradient(135deg,rgba(255,190,60,.25),rgba(255,120,60,.18));color:#E39A12}
+.wf-lv.locked{opacity:.62}
+.wf-lv .wf-claim{align-self:center}
+/* календарь */
+.wf-calw{padding:14px}
+.wf-cal-h{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+.wf-cal-h b{font-size:17px;font-weight:800}
+.wf-cal-h span{font-size:12.5px;color:var(--dim);font-weight:600}
+.wf-cal{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
+.wf-cal .wd{font-size:11px;font-weight:700;color:var(--dim);text-align:center;padding-bottom:2px}
+.wf-day{aspect-ratio:1;border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;background:var(--raised);font-size:13px;font-weight:700;position:relative}
+.wf-day small{font-size:9.5px;color:var(--dim);font-weight:700}
+.wf-day.done{background:linear-gradient(145deg,#52D6A0,#1FA97A);color:#fff}.wf-day.done small{color:rgba(255,255,255,.85)}
+.wf-day.today{background:linear-gradient(145deg,#6FC3FF,#2F7BFF);color:#fff;box-shadow:0 4px 14px rgba(60,140,255,.5)}.wf-day.today small{color:rgba(255,255,255,.9)}
+.wf-day.miss{opacity:.4}
+.wf-day.future small{opacity:.8}
+.wf-day.blank{background:none}
+.wf-ci{display:block;width:100%;margin-top:14px;padding:14px;border-radius:15px;font-size:16px;font-weight:800;color:#fff;background:linear-gradient(135deg,var(--accent-2),var(--accent));box-shadow:0 6px 18px color-mix(in srgb,var(--accent) 40%,transparent)}
+.wf-ci.dis{background:var(--raised);color:var(--dim);box-shadow:none}
+.wf-ci:active{transform:scale(.98)}
+/* рейтинг */
+.wf-rt{display:flex;align-items:center;gap:12px;padding:10px 14px}
+.wf-rt+.wf-rt{border-top:1px solid var(--line)}
+.wf-rt .no{width:30px;text-align:center;font-weight:800;font-size:16px;color:var(--dim)}
+.wf-rt.p1 .no,.wf-rt.p2 .no,.wf-rt.p3 .no{font-size:22px}
+.wf-rt .tx{flex:1;min-width:0}
+.wf-rt .tx b{display:flex;align-items:center;gap:2px;font-size:15px;font-weight:700;overflow:hidden;white-space:nowrap}
+.wf-rt .tx small{display:block;font-size:12px;color:var(--dim)}
+.wf-rt .lv{font-weight:800;font-size:13px;color:var(--accent);padding:4px 10px;border-radius:99px;background:color-mix(in srgb,var(--accent) 13%,transparent)}
+.wf-rt.me{background:color-mix(in srgb,var(--accent) 9%,transparent)}
+.wf-you{margin:10px 14px;padding:12px 14px;border-radius:16px;background:color-mix(in srgb,var(--accent) 10%,var(--surface));font-size:14px;font-weight:600;text-align:center}
+/* оформление и магазин */
+.wf-dg{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;padding:0 14px}
+.wf-it{position:relative;border-radius:16px;background:var(--surface);padding:12px 6px 10px;display:flex;flex-direction:column;align-items:center;gap:7px;text-align:center;min-width:0;box-shadow:inset 0 0 0 1px var(--line);transition:transform .12s}
+.wf-it:active{transform:scale(.96)}
+.wf-it.on{box-shadow:inset 0 0 0 2.5px var(--accent)}
+.wf-it .pv{width:62px;height:62px;display:grid;place-items:center;position:relative}
+.wf-it .pv .av{width:48px;height:48px}
+.wf-it .pv .wf-bd{width:46px;height:46px;margin:0}
+.wf-it .pv.bg{width:100%;height:62px;border-radius:12px;overflow:hidden}
+.wf-it b{font-size:12.5px;font-weight:700;line-height:1.2;max-width:100%;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.wf-it small{font-size:11px;font-weight:700;color:var(--dim)}
+.wf-it small.own{color:var(--mint)}
+.wf-it small.lk{color:#E39A12}
+.wf-it .ck{position:absolute;right:6px;top:6px;width:20px;height:20px;border-radius:50%;background:var(--accent);color:#fff;display:none;place-items:center}
+.wf-it.on .ck{display:grid}.wf-it .ck svg{width:12px;height:12px}
+.wf-it.lockd .pv{opacity:.45;filter:grayscale(.5)}
+.wf-it .pv.fx{width:100%;height:62px;border-radius:12px;overflow:hidden;background:linear-gradient(160deg,#16294A,#0D1A33);isolation:isolate;position:relative}
+.wf-it .pv.fx .wf-fx{z-index:0}
+.wf-it .pv.fx .wf-fx.snow i{animation-name:wfFall3}
+@keyframes wfFall3{0%{transform:translate3d(0,0,0)}50%{transform:translate3d(var(--w),34px,0)}100%{transform:translate3d(0,72px,0)}}
+.wf-prev{display:flex;align-items:center;justify-content:center;padding:6px 0 14px}
+.wf-prev .pf-hero{width:calc(100% - 28px);margin:0 14px;border-radius:22px;min-height:134px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:36px 12px 18px;color:var(--tx,#fff);position:relative}
+.wf-prev h3{font-size:18px;font-weight:800;color:var(--tx,#fff);display:flex;align-items:center}
+.wf-prev .av{width:62px;height:62px}
+.wf-prev small{opacity:.8;font-size:12px}
+/* подарки Winter Fest */
+.wf-gg{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;padding:0 14px}
+.wf-gt{position:relative;border-radius:20px;overflow:hidden;background:var(--surface);padding:10px 10px 12px;display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;box-shadow:inset 0 0 0 1px var(--line);transition:transform .12s}
+.wf-gt:active{transform:scale(.97)}
+.wf-gt .ga{--s:132px;margin:0 auto}
+.wf-gt b{font-size:15px;font-weight:800}
+.wf-gt .rr2{font-size:10.5px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;padding:2px 8px;border-radius:99px}
+.wf-gt .rr2.reg{color:#58B2FF;background:rgba(88,178,255,.14)}
+.wf-gt .rr2.nft{color:#E39A12;background:rgba(255,190,60,.16)}
+.wf-gt .pc{display:inline-flex;align-items:center;gap:5px;font-weight:800;font-size:14px;margin-top:2px;padding:6px 14px;border-radius:99px;background:linear-gradient(135deg,var(--accent-2),var(--accent));color:#fff}
+.wf-gt .pc svg{width:15px;height:15px}
+.wf-gt .pc.lk{background:var(--raised);color:var(--dim)}
+.wf-gt small{font-size:11.5px;color:var(--dim)}
+.wf-gt .chips{display:flex;flex-wrap:wrap;gap:5px;justify-content:center}
+.wf-gt .rr2.wm{color:var(--accent);background:color-mix(in srgb,var(--accent) 14%,transparent);letter-spacing:.07em;font-size:9.5px}
+/* приглашение */
+.wf-inv{padding:14px}
+.wf-inv .code{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:10px 0;padding:12px 14px;border-radius:14px;background:var(--raised);font-family:ui-monospace,Menlo,monospace;font-size:20px;font-weight:800;letter-spacing:.16em}
+.wf-inv .code button{font:700 13px system-ui;letter-spacing:0;color:var(--accent);padding:6px 10px;border-radius:10px;background:color-mix(in srgb,var(--accent) 14%,transparent)}
+.wf-inv p{font-size:13px;color:var(--dim);line-height:1.45;margin:4px 0}
+.wf-inv .st{display:flex;gap:8px;margin-top:8px}
+.wf-inv .st span{flex:1;text-align:center;padding:8px;border-radius:12px;background:var(--raised);font-size:12px;color:var(--dim);font-weight:600}
+.wf-inv .st b{display:block;font-size:18px;color:var(--text)}
+.wf-empty{padding:34px 24px;text-align:center;color:var(--dim);font-size:14px}
+.wf-off{padding:60px 28px;text-align:center}
+.wf-off h3{font-size:19px;font-weight:800;margin:14px 0 6px}
+.wf-off p{color:var(--dim);font-size:14px;line-height:1.45}
+.wf-off svg{width:64px;height:64px;color:var(--accent)}
+/* всплывающие награды */
+.wf-pop{position:fixed;left:50%;top:22%;z-index:260;transform:translate(-50%,0);padding:14px 22px;border-radius:20px;color:#fff;font-weight:800;font-size:22px;display:flex;align-items:center;gap:9px;
+  background:linear-gradient(135deg,#3C92FF,#1D52CC);box-shadow:0 14px 40px rgba(30,90,220,.55);animation:wfPop 1.6s cubic-bezier(.2,.9,.3,1) both;pointer-events:none}
+.wf-pop svg{width:26px;height:26px}
+@keyframes wfPop{0%{opacity:0;transform:translate(-50%,24px) scale(.7)}18%{opacity:1;transform:translate(-50%,0) scale(1.06)}30%{transform:translate(-50%,0) scale(1)}80%{opacity:1;transform:translate(-50%,-6px)}100%{opacity:0;transform:translate(-50%,-30px)}}
+/* снег — настройки */
+.wf-snowset .rng{margin-top:8px}
+.wf-snowset .v{font-weight:800;color:var(--accent)}
+
+/* ═════════ 11. ПОДАРКИ — ОФОРМЛЕНИЕ КАК В TELEGRAM (в зимней теме) ═════════ */
+html.winter .gg.pf{gap:10px}
+html.winter .gt.pf{border-radius:20px;background:color-mix(in srgb,var(--surface) 92%,transparent);box-shadow:inset 0 0 0 1px var(--wf-glass-b),0 6px 16px -8px rgba(0,10,40,.45);transition:transform .15s var(--rd-ease,ease),box-shadow .2s}
+html.winter .gt.pf:active{transform:scale(.96)}
+html.winter .ga{box-shadow:0 8px 22px -8px rgba(20,60,160,.5),inset 0 0 0 1px rgba(255,255,255,.22)}
+html.winter .gcard{border-radius:24px;background:linear-gradient(180deg,color-mix(in srgb,var(--surface) 88%,transparent),color-mix(in srgb,var(--raised) 70%,transparent));box-shadow:inset 0 0 0 1px var(--wf-glass-b),0 14px 34px -14px rgba(10,40,120,.55)}
+html.winter .gcard.nft{box-shadow:inset 0 0 0 1px rgba(255,200,90,.35),0 14px 34px -14px rgba(255,170,40,.4)}
+html.winter .gf-send{border-radius:16px;background:linear-gradient(135deg,var(--accent-2),var(--accent));box-shadow:0 8px 20px -6px color-mix(in srgb,var(--accent) 55%,transparent)}
+html.winter .gf-head{font-weight:700}
+.gd-wf{display:flex;align-items:center;justify-content:center;gap:7px;margin:6px 0 2px;font-size:11px;font-weight:800;letter-spacing:.12em;color:var(--accent);text-transform:uppercase}
+.gd-wf svg{width:13px;height:13px}
+.gd-desc{margin:6px 22px 0;text-align:center;font-size:13.5px;line-height:1.45;color:var(--dim)}
+.gd-badge{display:inline-flex;align-items:center;gap:6px;margin:4px auto 0;padding:5px 12px;border-radius:99px;background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--accent);font-size:12px;font-weight:800}

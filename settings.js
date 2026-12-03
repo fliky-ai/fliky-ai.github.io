@@ -42,7 +42,9 @@ const Settings = {
 
       ${grp(R.row({ a: "edit", ic: SI.user, c: "b", t: esc(T("Аккаунт")), s: esc(T("Имя, о себе, @username, день рождения")) }))}
       ${cap("Основное")}
+      ${typeof Winter !== "undefined" && Winter.on ? Winter.banner() : ""}
       ${grp(
+        typeof Winter !== "undefined" && Winter.on ? Winter.decorRow() : "",
         R.row({ a: "chats", ic: SI.chat, c: "b", t: esc(T("Настройки чатов")) }),
         R.row({ a: "privacy", ic: SI.lock, c: "gr", t: esc(T("Конфиденциальность")) }),
         R.row({ a: "notif", ic: SI.bell, c: "r", t: esc(T("Уведомления")) }),
@@ -62,10 +64,11 @@ const Settings = {
         R.row({ a: "gift", ic: SI.gift, c: "p", t: esc(T("Отправить подарок")) }),
         R.row({ a: "games", ic: SI.games, c: "t", t: esc(T("Игры")), s: esc(T("4 игры и таблицы лидеров дня")) }))}
       ${isStandalone() || (typeof AppPush !== "undefined" && AppPush.isApp()) ? "" : grp(R.row({ a: "install", ic: SI.laptop, c: "b", t: esc(T("Установить Dicegram")), s: esc(/Android/i.test(navigator.userAgent) ? T("Скачать APK или на экран «Домой»") : T("Как приложение на экран «Домой»")) }))}
+      ${App.user && App.user.staff ? `${cap("Персонал")}${grp(R.row({ a: "ac", ic: SI.shield, c: "v2", t: "Admin Center", s: esc(T("панель, жалобы, пользователи, персонал")) }))}` : ""}
       ${cap("Помощь")}
       ${grp(
         R.row({ a: "ask", ic: SI.headset, c: "b", t: esc(T("Задать вопрос")) }),
-        R.row({ a: "tips", ic: SI.bulb, c: "y2", t: esc(T("Возможности Dicegram")), s: esc(T("советы и подсказки на сайте")) }),
+        R.row({ a: "tips", ic: SI.bulb, c: "y2", t: esc(T("Возможности Dicegram")), s: esc(T("что умеет мессенджер")) }),
         R.row({ a: "policy", ic: SI.doc, c: "gr", t: esc(T("Политика конфиденциальности")) }))}
       ${grp(R.row({ a: "out", ic: SI.out, c: "r", t: esc(T("Выйти")), danger: 1, chev: false }))}
       <p class="s-foot">${esc(T("Версия {0}", "1.5"))}</p>`;
@@ -92,9 +95,10 @@ const Settings = {
       edit: () => Profile.openEdit(), chats: () => Settings.chats(), privacy: () => Settings.privacy(), notif: () => Settings.notif(),
       data: () => Settings.data(), energy: () => Settings.energy(), folders: () => Settings.folders(), devices: () => Settings.devices(),
       lang: () => Settings.lang(), premium: () => Settings.premium(), stars: () => Settings.stars(), biz: () => Settings.biz(),
-      gift: () => Settings.gift(), games: () => Games.open(), tips: () => Browser.external(TIPS_URL), ask: () => Settings.ask(), policy: () => Settings.policy(), out: () => Settings.logout(),
+      gift: () => Settings.gift(), games: () => Games.open(), tips: () => Settings.tips(), ask: () => Settings.ask(), policy: () => Settings.policy(), out: () => Settings.logout(),
       addacc: () => Settings.addAccount(), acc: (el) => Settings.switchTo(+el.dataset.v), install: () => Settings.install(),
-      accmgr: () => Settings.accMenu(), me: () => App.go("profile"),
+      accmgr: () => Settings.accMenu(), me: () => App.go("profile"), ac: () => AC.open(),
+      ...(typeof Winter !== "undefined" ? Winter.goMap() : {}),
     };
     box.onclick = (e) => {
       const el = e.target.closest("[data-a]"); if (!el || el.classList.contains("dis")) return;
@@ -317,7 +321,7 @@ const Settings = {
       E(NAME_STARS, "", starFancy(), "star", () => Settings.stars(), "баланс пополнить"),
       E(NAME_BIZ, "", SI.bag, "v2", () => Settings.biz(), "адрес график быстрые ответы приветствие"),
       E("Отправить подарок", "", SI.gift, "p", () => Settings.gift()),
-      E("Возможности Dicegram", "", SI.bulb, "y2", () => Browser.external(TIPS_URL), "советы подсказки tips возможности"),
+      E("Возможности Dicegram", "", SI.bulb, "y2", () => Settings.tips(), "советы подсказки tips возможности"),
       E("Задать вопрос", "", SI.headset, "b", () => Settings.ask(), "поддержка помощь"),
       E("Политика конфиденциальности", "", SI.doc, "gr", () => Settings.policy()),
       E("Выйти", "", SI.out, "r", () => Settings.logout(), "выход"),

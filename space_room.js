@@ -47,6 +47,7 @@ const SpaceRoom = {
       lrcC: {}, lrcQ: {}, lrcP: null, lrcTry: {}, poll: null, qv: "q", pls: [], plOpen: 0, rank: null, rankP: "week", arch: null, stamp: null, rxT: [], gme: null, frames: null });
     try { R.vol = parseFloat(localStorage.getItem("sp_vol") || "1"); if (!(R.vol >= 0 && R.vol <= 1)) R.vol = 1; R.muted = localStorage.getItem("sp_muted") === "1"; } catch (e) {}
     const vs = $("spr-vstage"); vs.innerHTML = ""; vs.className = "spr-vstage";
+    ["spr-people", "spr-dock"].forEach((k) => { const n = $(k); if (n) n.__h = ""; });
     R.pl.vwrap = document.createElement("div"); R.pl.vwrap.className = "spr-vwrap"; vs.appendChild(R.pl.vwrap);
     vs.insertAdjacentHTML("beforeend", `<div class="spr-yshield" id="spr-shield"></div><button class="spr-fs" data-a="full" type="button" aria-label="${esc(T("На весь экран"))}">${SPI.expand}</button>`);
     vs.addEventListener("contextmenu", (e) => e.preventDefault());
@@ -76,6 +77,7 @@ const SpaceRoom = {
   teardown() {
     const R = SpaceRoom.R; if (!R) return;
     SpaceRoom.R = null;
+    if (SpaceRoom._pp) { cancelAnimationFrame(SpaceRoom._pp); SpaceRoom._pp = 0; }
     R.timers.forEach(clearInterval); clearInterval(R.gt);
     try { Calls.send({ type: "sp", op: "leave", space: R.id }); } catch (e) {}
     try { SpVoice.leave(true, R); } catch (e) {}
@@ -295,6 +297,7 @@ const SpaceRoom = {
       if (t.kind === "yt" && !t.dur && R.pl.M && R.pl.M.ready && R.pl.M.dur() > 1 && R.pl.durSent !== t.id) { R.pl.durSent = t.id; t.dur = R.pl.M.dur(); api("/api/spaces/" + R.id + "/player", { method: "POST", body: { op: "dur", trk: t.id, dur: t.dur } }).catch(() => {}); }
     }
     SpaceMore.tickPoll();
+    try { SpVoice.duckTick(); } catch (e) {}
     if (typeof SpGames !== "undefined") SpGames.tick();
   },
   paintLrc(cur) {
@@ -368,7 +371,7 @@ const SpaceRoom = {
         else if (a > 0.15) el.playbackRate = d > 0 ? 0.95 : 1.05;
         else if (el.playbackRate !== 1) el.playbackRate = 1;
       },
-      vol: () => { const k = R.vol + "|" + R.muted; if (k === lastVol) return; lastVol = k; el.volume = R.vol; el.muted = !!R.muted; },
+      vol: () => { const v = SpaceRoom.vEff(), k = v.toFixed(3) + "|" + R.muted; if (k === lastVol) return; lastVol = k; try { el.volume = v; } catch (e) {} el.muted = !!R.muted; },
       destroy: () => { try { el.pause(); el.removeAttribute("src"); el.load(); } catch (e) {} el.remove(); } };
     const resume = () => { if (!M.quiet && SpaceRoom.R === R && pl.M === M && R.player && R.player.play) { M.starting = 0; setTimeout(() => SpaceRoom.sync(), 150); } };
     el.addEventListener("loadedmetadata", () => { M.ready = true; M.vol(); const e = SpaceRoom.expected(); if (e > 0.6) M.seekHard(e); SpaceRoom.sync(); SpaceRoom.paintPlayerDur(); });
@@ -412,7 +415,7 @@ const SpaceRoom = {
         if (state !== 1) return;                                                       // буферизация / не запущено — не трогаем
         if (Math.abs(M.cur() - exp) > 2.4 && Date.now() - pl.seekT > 6000) M.seekHard(exp);
       },
-      vol: () => { const k = R.vol + "|" + R.muted; if (k === lastVol) return; lastVol = k; try { yt.setVolume(Math.round(R.vol * 100)); R.muted ? yt.mute() : yt.unMute(); } catch (e) {} },
+      vol: () => { const v = SpaceRoom.vEff(), k = Math.round(v * 100) + "|" + R.muted; if (k === lastVol) return; lastVol = k; try { yt.setVolume(Math.round(v * 100)); R.muted ? yt.mute() : yt.unMute(); } catch (e) {} },
       destroy: () => { try { yt.destroy(); } catch (e) {} } };
     const e0 = SpaceRoom.expected(), p0 = R.player && R.player.play;
     yt = new YT.Player(host, { videoId: t.yt, width: "100%", height: "100%",

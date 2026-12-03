@@ -81,6 +81,7 @@ const Space = {
     try {
       const d = await api("/api/spaces");
       Space.list = d.spaces || []; Space.loaded = true;
+      try { localStorage.setItem("sp_has", Space.list.length ? "1" : "0"); } catch (e) {}
       Space.paintRail();
     } catch (e) {}
   },
@@ -92,12 +93,30 @@ const Space = {
       <b>${esc(s.title)}</b><small>${live ? esc(T("{0} в эфире", live)) : esc(T("{0} участн.", s.n))}</small></button>`;
   },
   rail() {
+    if (!Space.loaded && !Space.list.length) {                                // пока грузится — резервируем место, чтобы список чатов не «прыгал»
+      let has = false; try { has = localStorage.getItem("sp_has") === "1"; } catch (e) {}
+      return has ? `<div class="sp-rail sk" id="sp-rail"><div class="sp-rail-h"><b>${esc(T("Пространства"))}</b></div><div class="sp-rail-s">${"<span class=\"spx-card sk\"><span class=\"sp-cav\"></span><b>&nbsp;</b><small>&nbsp;</small></span>".repeat(4)}</div></div>` : "";
+    }
     if (!Space.list.length) return "";
     return `<div class="sp-rail" id="sp-rail"><div class="sp-rail-h"><b>${esc(T("Пространства"))}</b><button type="button" data-sp-x="explore">${SPI.explore}<span>${esc(T("Обзор"))}</span></button></div>
       <div class="sp-rail-s">${Space.list.map((s) => Space.card(s)).join("")}<button class="spx-card new" data-sp-x="create" type="button"><span class="sp-cav"><span class="spx-plus">${SPI.plus}</span></span><b>${esc(T("Создать"))}</b><small>&nbsp;</small></button></div></div>`;
   },
+  // лента обновляется «на месте»: список чатов не перерисовывается целиком и не мигает
   paintRail() {
-    try { if (Chats.folder === "all" || !Chats.folder) Chats.render(); } catch (e) {}
+    try {
+      if (!(Chats.folder === "all" || !Chats.folder)) return;
+      const old = document.getElementById("sp-rail"), h = Space.rail();
+      if (old && h) {
+        const t = document.createElement("div"); t.innerHTML = h;
+        const nw = t.firstElementChild, sc = old.querySelector(".sp-rail-s"), left = sc ? sc.scrollLeft : 0;
+        if (nw && old.__h !== h) {
+          old.className = nw.className; old.innerHTML = nw.innerHTML; old.__h = h;
+          const ns = old.querySelector(".sp-rail-s"); if (ns && left) ns.scrollLeft = left;
+        }
+        return;
+      }
+      Chats.render();
+    } catch (e) {}
   },
   // точечно обновляем карточку: «в эфире», «сейчас играет»
   paintCard(s) {

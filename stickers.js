@@ -165,7 +165,7 @@ const Panel = {
     Panel.tab = tab || Panel.tab;
     Panel.open = true;
     const kb = Chat.kb || 0;
-    Panel.h = Math.max(280, Math.min(400, kb > 150 ? kb : Math.round(innerHeight * 0.4)));
+    Panel.h = Math.max(300, Math.min(440, kb > 150 ? kb : Math.round(innerHeight * 0.44)));   // выше прежнего: в списке помещается больше рядов
     $("composer").style.setProperty("--ph", Panel.h + "px");
     $("composer").classList.add("panel-open");
     $("btn-emoji").classList.add("on");

@@ -1,6 +1,6 @@
 // Общие функции: запросы, сессия (отдельная для каждого Telegram-аккаунта), аватарки, время.
 const $ = (id) => document.getElementById(id);
-const APP_VER = "2026.11.29a";
+const APP_VER = "2026.12.0";
 const TGW = window.Telegram && Telegram.WebApp;
 const INIT = (TGW && TGW.initData) || "";
 const TG_ID = (TGW && TGW.initDataUnsafe && TGW.initDataUnsafe.user && TGW.initDataUnsafe.user.id) || "web";
@@ -118,6 +118,7 @@ const VER_LAYERS = (base, rim) => `<path d="${VER_SEAL}" fill="${base}"/>` + (ri
   `<path d="m7.6 12.7 3 3 5.9-6.2" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>`;
 const VER_NAME = { major: "Major", official: "Official" };
 function verBadge(u, cls = "") {
+  if (typeof Winter !== "undefined") { const w = Winter.badge(u, cls); if (w) return w; }      // значок Winter Fest заменяет галочку: рядом с именем только один значок
   if (!isVer(u)) return "";
   const tier = (u && u.vtier) || "";
   const tip = tier === "official" ? T("Этот аккаунт официально подтверждён администрацией DICEGRAM") : tier === "major" ? T("Аккаунт верифицирован организацией Major") : "";
@@ -126,6 +127,7 @@ function verBadge(u, cls = "") {
 }
 // подпись под карточкой данных в профиле (как в Telegram): значок слева, серый текст, название организации жирным
 function verNote(u) {
+  if (typeof Winter !== "undefined") { const w = Winter.note(u); if (w) return w; }
   const tier = u && u.vtier;
   if (tier !== "official" && tier !== "major") return "";
   const tpl = tier === "official" ? T("Этот аккаунт официально подтверждён администрацией {0}.") : T("Аккаунт верифицирован организацией {0}.");
@@ -150,6 +152,7 @@ const SAVED_I = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 3h10a2
 const DICE_I = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3.5" y="3.5" width="17" height="17" rx="4.5"/><circle cx="8.6" cy="8.6" r="1.3" fill="currentColor" stroke="none"/><circle cx="15.4" cy="8.6" r="1.3" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="8.6" cy="15.4" r="1.3" fill="currentColor" stroke="none"/><circle cx="15.4" cy="15.4" r="1.3" fill="currentColor" stroke="none"/></svg>';
 const BOT_I = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="8" width="16" height="12" rx="4"/><path d="M12 8V4.5"/><circle cx="12" cy="3.6" r="1.1" fill="currentColor"/><circle cx="9" cy="14" r="1.2" fill="currentColor" stroke="none"/><circle cx="15" cy="14" r="1.2" fill="currentColor" stroke="none"/><path d="M2.5 13v3M21.5 13v3"/></svg>';
 function avatar(u, cls = "") {
+  if (typeof Winter !== "undefined" && u && u.wf) cls += Winter.frameCls(u);                // рамка аватара Winter Fest
   if (u.saved) return `<div class="av svd ${cls}">${SAVED_I}</div>`;
   if (u.bot && !u.avatar && String(u.username || "").toLowerCase() === "dicebot") return `<div class="av dbot ${cls}">${DICE_I}</div>`;
   if (u.is_system) return `<div class="av sys ${cls}">${PLANE}<img class="sysimg" src="official.png" alt="" draggable="false" onerror="this.remove()"></div>`;
@@ -185,7 +188,8 @@ const PBG = {
     { id: "light", n: "Светлый", p: ["#dfe5ee", "#f5f7fb", "#ffffff", "#cfd9e8"], pat: "bokeh", light: true },
     { id: "cosmic", n: "Космический", p: ["#04020f", "#180d42", "#6b4fe0", "#1c64b6"], pat: "stars" },
   ],
-  byId(id) { return PBG.list.find((x) => x.id === id) || null; },
+  extra: {},                                                         // дополнительные палитры (фоны Winter Fest): в выбор Premium не попадают
+  byId(id) { return PBG.list.find((x) => x.id === id) || PBG.extra[id] || null; },
   // фон коллекционного подарка: его собственные цвета, но та же «дорогая» подача и узор по смыслу цвета
   NFT: { "Небесный": "blue", "Малина": "pink", "Мята": "green", "Янтарь": "orange", "Лаванда": "purple", "Графит": "graphite",
          "Рубин": "red", "Изумруд": "green", "Закат": "orange", "Северное сияние": "cosmic", "Чёрный бриллиант": "dark" },
@@ -194,6 +198,7 @@ const PBG = {
   // какой фон у человека: надетый NFT → выбранный фон (Premium) → «Тёмный» у владельца сервиса
   of(u) {
     if (!u || u.is_system || u.deleted) return null;
+    if (typeof Winter !== "undefined" && u.wf && u.wf.bg) { const w = Winter.bgOf(u); if (w) return w; }      // выбранный фон Winter Fest
     if (u.premium && u.nft && u.nft.backdrop) {
       const b = u.nft.backdrop, key = PBG.NFT[b.n] || "blue";
       return { key, light: false, style: `--p1:color-mix(in srgb,${b.c2} 55%,#000);--p2:${b.c2};--p3:${b.c1};--p4:color-mix(in srgb,${b.c1} 50%,${b.c2})`, nft: true };
@@ -203,8 +208,9 @@ const PBG = {
   },
 };
 const premHero = (u) => {
+  const fx = typeof Winter !== "undefined" && u && u.wf && u.wf.fx ? Winter.fxHTML(u) : "";         // эффект профиля Winter Fest
   const bg = PBG.of(u);
-  if (!bg) return { cls: "", style: "", pat: "" };
+  if (!bg) return fx ? { cls: " wf-fxo", style: "", pat: fx } : { cls: "", style: "", pat: "" };
   const pal = PBG.byId(bg.key) || {};
   let pat = PBG.orbs();
   if (bg.nft) {
@@ -212,7 +218,8 @@ const premHero = (u) => {
     const P = [[7, 12, 20, 0], [86, 10, 16, 0.8], [20, 44, 14, 1.6], [76, 40, 18, 2.2], [92, 62, 14, 0.4], [8, 70, 18, 1.2], [50, 5, 12, 2.8], [64, 78, 16, 0.6], [32, 84, 14, 2], [88, 84, 17, 1.4], [3, 44, 12, 3], [56, 52, 11, 3.4], [40, 22, 11, 1], [68, 20, 12, 2.4]];
     pat += `<div class="pf-pat">${P.map(([x, y, z, d]) => `<i class="e" style="--x:${x}%;--y:${y}%;--s:${z}px;--d:${d}s">${e}</i>`).join("")}</div>`;
   }
-  return { cls: ` prem pbg pat-${esc(pal.pat || "lines")}${bg.light ? " pbg-light" : ""}`, style: ` style="${esc(bg.style)}"`, pat };
+  if (fx) pat += fx;
+  return { cls: ` prem pbg pat-${esc(pal.pat || "lines")}${bg.light ? " pbg-light" : ""}${fx ? " wf-fxo" : ""}`, style: ` style="${esc(bg.style)}"`, pat };
 };
 // эмодзи-статус / надетый коллекционный подарок рядом с именем — и в личных чатах, и в списках, как в Telegram
 function nbadge(u) {

@@ -61,7 +61,7 @@ const Stars2 = {
       <div class="s2x-lds">${topHTML}</div>
       <label class="s2x-ck"><span class="s2x-cb${anon ? "" : " on"}" id="s2x-cb"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>${esc(T("Показывать меня среди лидеров"))}</label>
       <button class="s2x-go" id="s2x-go">${esc(T("Отправить"))} ${Stars2.star}<b id="s2x-g">${amt}</b></button>
-      <p class="s2x-fine">${esc(T("Звёзды получает владелец канала. Баланс:"))} <span class="s2x-bal"><b>${Stars2.fmt(Stars2.balance())}</b> ${Stars2.star}</span></p>`;
+      <p class="s2x-fine">${esc(T("Звёзды идут на баланс канала. Ваш баланс:"))} <span class="s2x-bal"><b>${Stars2.fmt(Stars2.balance())}</b> ${Stars2.star}</span></p>`;
     const r = sh.card.querySelector("#s2x-r"), bub = sh.card.querySelector("#s2x-b");
     const paint = () => {
       sh.card.querySelector("#s2x-n").textContent = amt; sh.card.querySelector("#s2x-g").textContent = amt;
@@ -93,7 +93,7 @@ const Stars2 = {
   chip(m) {
     if (!m.pr) return "";
     const n = m.pr.n || 0;
-    return `<button class="rx-chip rx-star${m.pr.me ? " mine" : ""}${n ? "" : " empty"}" data-star="1" aria-label="${esc(T("Звёздная реакция"))}"><span class="e">${Stars2.star}</span>${n ? `<span class="n">${Stars2.fmt(n)}</span>` : `<span class="n">+</span>`}</button>`;
+    return `<button class="rx-chip rx-star${m.pr.me ? " mine" : ""}${n ? "" : " zero"}" data-star="1" aria-label="${esc(T("Звёздная реакция"))}"><span class="e">${Stars2.star}</span>${n ? `<span class="n">${Stars2.fmt(n)}</span>` : `<span class="n">+</span>`}</button>`;
   },
 
   // ───────── пополнение пакетами ─────────
@@ -176,7 +176,7 @@ const Stars2 = {
   async openBot(user) {
     try {
       while (Nav.stack.length) { Nav.pop(); }
-      history.go(-(history.state && history.state.n ? history.state.n : 0));
+      if (history.state && history.state.n) history.go(-history.state.n);
       setTimeout(() => { App.go("chats"); Chat.open(user); }, 60);
     } catch (e) { toast(e.message); }
   },

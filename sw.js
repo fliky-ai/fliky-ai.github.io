@@ -6,7 +6,7 @@
 //  • системные уведомления: звонки и сообщения, когда вкладка/приложение свёрнуты или закрыты.
 const CACHE = "media-v1";
 const SHELL = "shell-v3";
-const MAX_ITEM = 60 * 1024 * 1024;       // файлы больше 60 МБ в кэш не кладём
+const MAX_ITEM = 24 * 1024 * 1024;       // файлы больше 24 МБ сами в кэш не кладём: целиком в памяти (и ещё копией) большой файл вешает слабый телефон — их скачивает «Загрузки» по кускам
 
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (e) => e.waitUntil((async () => {
@@ -51,14 +51,18 @@ async function shell(req, url) {
     const hit = await cache.match(req);
     if (hit) return hit;
   }
+  // сеть идёт в фоне и всё равно обновит кэш; ждём её недолго — если страница не успела, сразу открываем сохранённую копию
+  // (приложение стартует мгновенно даже на плохом интернете, а новая версия подхватится при следующем запуске)
+  const nav = req.mode === "navigate";
+  const net = fetch(req).then((res) => { if (res && (res.ok || res.type === "opaque")) cache.put(req, res.clone()).catch(() => {}); return res; });
+  net.catch(() => {});
   try {
-    const res = await withTimeout(fetch(req), req.mode === "navigate" ? 4500 : 8000);
-    if (res && (res.ok || res.type === "opaque")) cache.put(req, res.clone()).catch(() => {});
-    return res;
+    return await withTimeout(net, nav ? 1500 : 8000);
   } catch (er) {
     const hit = (await cache.match(req)) || (await cache.match(req, { ignoreSearch: true })) ||
-      (req.mode === "navigate" ? (await cache.match("./")) || (await cache.match("./index.html", { ignoreSearch: true })) : null);
+      (nav ? (await cache.match("./")) || (await cache.match("./index.html", { ignoreSearch: true })) : null);
     if (hit) return hit;
+    if (nav) { try { return await net; } catch (e2) {} }                       // копии нет — ждём сеть сколько потребуется
     return new Response("", { status: 504, statusText: "offline" });
   }
 }
@@ -122,7 +126,14 @@ self.addEventListener("push", (e) => {
   try { data = e.data ? e.data.json() : {}; } catch (_) { return; }
   if (data.type === "rtc" && data.call) return e.waitUntil(onCallPush(data));
   if (data.type === "msg" && data.chat) return e.waitUntil(onMsgPush(data));
+  if (data.type === "react" && data.chat) return e.waitUntil(onMsgPush(data, "r" + data.id));
 });
+
+// подписку на push браузер иногда выпускает заново — сообщаем открытой странице, она обновит её на сервере
+// (закрытая страница сделает это при следующем запуске: подписка проверяется при каждом входе)
+self.addEventListener("pushsubscriptionchange", (e) => e.waitUntil((async () => {
+  try { for (const c of await self.clients.matchAll({ type: "window", includeUncontrolled: true })) { try { c.postMessage({ type: "resub" }); } catch (er) {} } } catch (er) {}
+})()));
 
 async function anyVisible() {
   try {
@@ -131,12 +142,12 @@ async function anyVisible() {
   } catch (e) { return false; }
 }
 
-async function onMsgPush(data) {
+async function onMsgPush(data, tag) {
   if (await anyVisible()) return;                    // приложение перед глазами — оно само покажет сообщение
   try {
     await self.registration.showNotification(String(data.title || "Dicegram").slice(0, 64), {
-      tag: "m" + data.chat, renotify: true, body: String(data.body || "").slice(0, 200),
-      icon: "icon-192.png", badge: "icon-192.png", data: { chat: data.chat, link: data.link || "" },
+      tag: tag || "m" + data.chat, renotify: true, body: String(data.body || "").slice(0, 200),
+      icon: "icon-192.png", badge: "icon-192.png", data: { chat: data.chat, link: data.link || "#m=" + data.chat },
     });
   } catch (e) {}
 }

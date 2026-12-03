@@ -1,0 +1,56 @@
+/* perf.css — версия 2026.12.0: скорость, отклик кнопок и плавность. Подключается последним.
+   1) Подсветка при касании. В Android WebView/Chrome нажатая строка на долю секунды заливается тёмным прямоугольником —
+      при быстрых нажатиях по чатам и контактам это и выглядело как «чёрная вспышка». Убираем везде, а отклик даёт :active.
+   2) Мгновенный отклик: touch-action:manipulation убирает ожидание двойного тапа (в APK кнопки реагировали с задержкой).
+   3) Лёгкие слои: постоянный will-change у каждой страницы держал в памяти по полноэкранному слою — на 32-битных телефонах
+      это тормозило и мигало; слой теперь создаётся только на время самого перехода.
+   4) Переходы остаются плавными даже в «лёгком» режиме: двигаем только transform/opacity — это работает на GPU и почти ничего не стоит. */
+
+*,*::before,*::after{-webkit-tap-highlight-color:transparent}
+html,body{background:var(--bg)}
+a,button,input,select,textarea,label,summary,[onclick],[role=button],.row,.chrow,.item,.tab,.icon-btn,.hbtn2,.nm-row{touch-action:manipulation}
+button,.tab,.icon-btn,.row,.chrow,.item,.nm-row{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+
+/* отклик на нажатие вместо системной подсветки */
+.row:active,.chrow:active,.item:active,.nm-row:active{background:var(--press,var(--surface));transition:background-color .06s}
+.tab:active svg{transform:scale(.9)}
+.icon-btn:active,.hbtn2:active{transform:scale(.92);transition:transform .08s}
+
+/* страницы: мягче тень, слой только на время перехода */
+.page{will-change:auto}
+.page.open{box-shadow:-8px 0 26px rgba(0,0,0,.13)}
+
+/* вкладки и экраны — плавное появление без «мигания» */
+.view.active{animation:dxView .18s ease-out}
+.tab,.tab svg{transition:color .18s ease,transform .18s cubic-bezier(.2,.8,.2,1)}
+
+/* лёгкий режим (32-бит / слабые телефоны): без теней и размытия, но с плавным сдвигом страниц */
+html.eco-anim .page,html.lite .page{transition:transform .22s cubic-bezier(.2,.8,.2,1),visibility 0s .22s!important}
+html.eco-anim .page.open,html.lite .page.open{transition:transform .22s cubic-bezier(.2,.8,.2,1)!important;box-shadow:none}
+html.eco-anim .view.active,html.lite .view.active{animation:dxView .12s linear!important}
+html.eco-anim .tab,html.eco-anim .tab svg,html.lite .tab,html.lite .tab svg{transition:color .12s,transform .12s!important}
+
+/* список: строки не должны оставлять пустоты при быстрой прокрутке на мощных телефонах */
+.scroll{-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+@media (prefers-reduced-motion:reduce){.view.active{animation:none}}
+
+/* колесо загрузки (только при самом первом входе, когда кэша ещё нет) появляется не сразу — при быстром старте его не видно вовсе */
+#boot .spin{animation:spin .8s linear infinite,bootIn .25s ease .45s both}
+@keyframes bootIn{from{opacity:0}to{opacity:1}}
+
+/* переписка: свайп по пузырю влево = ответ. Браузер ведёт только вертикальную прокрутку, горизонталь отдаёт нам — поэтому слушатель пассивный и прокрутка не лагает */
+#msgs .b{touch-action:pan-y}
+
+/* ───── панель эмодзи / стикеров / GIF ─────
+   • колонки minmax(0,1fr): широкое содержимое (картинка-эмодзи, шрифт телефона) больше не раздувает колонки и не уезжает за правый край;
+   • внизу списка — запас, чтобы последний ряд не прятался под нижней панелью; • шапка компактнее — рядов на экране больше. */
+.em-g{grid-template-columns:repeat(8,minmax(0,1fr))}
+.em-g.ce-g{grid-template-columns:repeat(7,minmax(0,1fr))}
+.sk-g{grid-template-columns:repeat(4,minmax(0,1fr))}
+.em-g button,.sk,.gf{min-width:0;overflow:hidden}
+.em-g button{padding:0;line-height:1}
+.pn-body{padding-bottom:calc(18px + env(safe-area-inset-bottom,0px));scroll-padding-bottom:18px;overflow-anchor:none;overflow-x:hidden}
+.pn-body::after{content:"";display:block;height:2px}
+.pn-search{margin:6px 8px 2px;height:36px}
+.pn-cats,.pn-packs{padding-top:4px;padding-bottom:3px}
+.sk svg,.sk img{max-width:100%;max-height:100%}

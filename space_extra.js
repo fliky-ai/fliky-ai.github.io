@@ -1,15 +1,21 @@
 // space_extra.js — DICEGRAM SPACE: голос (WebRTC между участниками), мини-игры, «О пространстве», участники и роли, добавление трека.
 
 // ───────────── голосовое соединение с одним участником (аудио, «идеальное согласование» как в звонках) ─────────────
+// Тот, кто входит в голос, создаёт соединение и предлагает условия (initiator); отвечающий НЕ создаёт свой канал заранее,
+// а берёт тот, что пришёл в предложении, и включает в нём отправку (иначе браузер заводит второй канал и звук идёт в одну сторону).
 class SpPeer {
   constructor(o) {
     this.o = o; this.closed = false; this.makingOffer = false; this.ignoreOffer = false; this.ready = !!o.initiator;
-    this.chain = Promise.resolve(); this.fails = 0; this.st = "new";
+    this.chain = Promise.resolve(); this.fails = 0; this.st = "new"; this.tr = null; this.want = o.track || null; this.dt = 0;
     const pc = (this.pc = new RTCPeerConnection({ iceServers: o.ice, bundlePolicy: "max-bundle" }));
-    this.tr = pc.addTransceiver("audio", { direction: "sendrecv" });          // слушать можно и без микрофона
-    if (o.track) this.tr.sender.replaceTrack(o.track).catch(() => {});
+    if (o.initiator) { this.tr = pc.addTransceiver("audio", { direction: "sendrecv" }); this.bind(); }   // слушать можно и без микрофона
     pc.onicecandidate = (e) => { if (e.candidate && !this.closed) o.send("ice", e.candidate.toJSON ? e.candidate.toJSON() : e.candidate); };
-    pc.ontrack = (e) => { const s = (e.streams && e.streams[0]) || new MediaStream([e.track]); if (o.onTrack) o.onTrack(s); };
+    pc.ontrack = (e) => {
+      if (!this.tr && e.transceiver) this.tr = e.transceiver;
+      const s = (e.streams && e.streams[0]) || new MediaStream([e.track]);
+      try { e.track.onunmute = () => { if (!this.closed && o.onTrack) o.onTrack(s, e.track); }; } catch (er) {}
+      if (o.onTrack) o.onTrack(s, e.track);
+    };
     pc.onnegotiationneeded = async () => {
       if (!this.ready || this.closed) return;
       try {
@@ -19,6 +25,10 @@ class SpPeer {
       } catch (e) { console.warn("sp offer", e); } finally { this.makingOffer = false; }
     };
     pc.onconnectionstatechange = pc.oniceconnectionstatechange = () => this.state();
+  }
+  bind() {
+    if (!this.tr) return;
+    try { this.tr.sender.replaceTrack(this.want || null).catch(() => {}); } catch (e) {}
   }
   signal(k, d) { this.chain = this.chain.then(() => this.apply(k, d)).catch((e) => console.warn("sp rtc", e)); }
   async apply(k, d) {
@@ -32,6 +42,8 @@ class SpPeer {
       else await pc.setRemoteDescription(d);
       if (d.type === "offer") {
         this.ready = true;
+        if (!this.tr) this.tr = pc.getTransceivers().find((t) => t.receiver && t.receiver.track && t.receiver.track.kind === "audio") || null;
+        if (this.tr) { try { this.tr.direction = "sendrecv"; } catch (e) {} this.bind(); }
         await pc.setLocalDescription(await pc.createAnswer());
         if (!this.closed) this.o.send("sdp", { type: pc.localDescription.type, sdp: pc.localDescription.sdp });
       }
@@ -47,19 +59,36 @@ class SpPeer {
     else if (cs === "failed" || is === "failed") st = "failed";
     else if (cs === "disconnected" || is === "disconnected") st = "unstable";
     else if (cs === "closed") return;
-    if (st === "failed" && this.fails++ < 2) { try { pc.restartIce(); } catch (e) {} st = "unstable"; }
+    clearTimeout(this.dt);
+    if (st === "connected") { this.fails = 0; this.limit(); }
+    else if (st === "unstable") this.dt = setTimeout(() => { if (!this.closed && this.st === "unstable") { try { this.pc.restartIce(); } catch (e) {} } }, 4000);
+    else if (st === "failed") {
+      if (this.fails++ < 2) { try { pc.restartIce(); } catch (e) {} st = "unstable"; }
+      else if (this.o.onDead) setTimeout(() => { if (!this.closed) this.o.onDead(); }, 0);
+    }
     this.st = st;
+    if (this.o.onState) this.o.onState(st);
   }
-  setTrack(t) { try { this.tr.sender.replaceTrack(t || null).catch(() => {}); } catch (e) {} }
+  // голос — это 24–32 кбит/с на человека; так комната на десяток людей не нагружает ни телефон, ни связь
+  limit() {
+    try {
+      const s = this.tr && this.tr.sender; if (!s || !s.getParameters) return;
+      const p = s.getParameters();
+      if (!p.encodings || !p.encodings.length) p.encodings = [{}];
+      if (p.encodings[0].maxBitrate !== 32000) { p.encodings[0].maxBitrate = 32000; s.setParameters(p).catch(() => {}); }
+    } catch (e) {}
+  }
+  setTrack(t) { this.want = t || null; this.bind(); }
   close() {
-    this.closed = true;
+    this.closed = true; clearTimeout(this.dt);
     try { this.pc.onicecandidate = this.pc.ontrack = this.pc.onnegotiationneeded = this.pc.onconnectionstatechange = this.pc.oniceconnectionstatechange = null; this.pc.close(); } catch (e) {}
   }
 }
 
 const SpVoice = {
-  on: false, mic: false, stream: null, track: null, peers: {}, inq: {}, an: null, anT: 0, speaking: false,
+  on: false, mic: false, raw: null, fx: null, fxForce: false, track: null, peers: {}, inq: {}, an: null, anT: 0, speaking: false, blocked: false, acq: null, box: null,
   me() { const R = SpaceRoom.R; return R && R.users[App.user.id]; },
+  duckOn() { try { return Prefs.get("sp_duck", true) !== false; } catch (e) { return true; } },
   // нажали большую кнопку: сначала входим в голос (слушаем), потом включаем и выключаем микрофон
   async tap() {
     const R = SpaceRoom.R; if (!R) return;
@@ -71,10 +100,11 @@ const SpVoice = {
   join() {
     const R = SpaceRoom.R; if (!R) return;
     if (!Calls.send({ type: "sp", op: "voice", space: R.id, on: true })) return toast(T("Нет связи с сервером"));
-    SpVoice.on = true;
-    try { VoiceFX.context(); } catch (e) {}
+    SpVoice.on = true; SpVoice.blocked = false;
+    try { VoiceFX.context(); } catch (e) {}                                  // аудио-контекст создаём прямо в нажатии: иначе телефон его не запустит
     try { Calls.keepAwake(true); } catch (e) {}
     const me = SpVoice.me(); if (me) me.voice = true;
+    SpVoice.bindGesture();
     SpaceRoom.paintDock(); SpaceRoom.paintPeople();
     if (SpaceRoom.can("voice")) toast(T("Вы в голосовом чате. Нажмите ещё раз, чтобы включить микрофон. Лучше в наушниках."));
     else toast(T("Вы слушаете голосовой чат"));
@@ -84,47 +114,118 @@ const SpVoice = {
   async peer(uid, initiator) {
     const R = SpaceRoom.R;
     if (!SpVoice.on || !R || SpVoice.peers[uid] || uid === App.user.id) return;
+    SpVoice.peers[uid] = 1;                                                  // занято, пока берём адреса серверов связи
     const ice = await Calls.ice();
-    if (!SpVoice.on || SpaceRoom.R !== R || SpVoice.peers[uid]) return;
+    if (!SpVoice.on || SpaceRoom.R !== R || SpVoice.peers[uid] !== 1) { if (SpVoice.peers[uid] === 1) delete SpVoice.peers[uid]; return; }
     const p = (SpVoice.peers[uid] = new SpPeer({
-      ice, initiator, polite: App.user.id > uid, track: SpVoice.mic || SpVoice.track ? SpVoice.track : null,
+      ice, initiator, polite: App.user.id > uid, track: SpVoice.mic ? SpVoice.track : null,
       send: (k, d) => Calls.send({ type: "sp", op: "sig", space: R.id, to: uid, d: { k, d } }),
-      onTrack: (s) => { try { Calls.playAudio("sp" + uid, s); } catch (e) {} },
+      onTrack: (s) => SpVoice.sink(uid, s),
+      onState: (st) => { const u = R.users[uid]; if (u && u.cs !== st) { u.cs = st; } },
+      onDead: () => {
+        const cur = SpVoice.peers[uid]; if (cur !== p) return;
+        SpVoice.drop(uid);
+        setTimeout(() => { const u = R.users[uid]; if (SpVoice.on && SpaceRoom.R === R && u && u.voice) SpVoice.peer(uid, App.user.id < uid); }, 1200 + Math.random() * 800);
+      },
     }));
     (SpVoice.inq[uid] || []).forEach((m) => p.signal(m.k, m.d)); SpVoice.inq[uid] = [];
   },
   onSig(d) {
     if (!SpVoice.on || !d.d || !d.d.k) return;
     const p = SpVoice.peers[d.from];
-    if (p) p.signal(d.d.k, d.d.d); else (SpVoice.inq[d.from] || (SpVoice.inq[d.from] = [])).push({ k: d.d.k, d: d.d.d });
+    if (p && p !== 1) p.signal(d.d.k, d.d.d); else (SpVoice.inq[d.from] || (SpVoice.inq[d.from] = [])).push({ k: d.d.k, d: d.d.d });
   },
   drop(uid) {
-    const p = SpVoice.peers[uid]; if (p) { p.close(); delete SpVoice.peers[uid]; }
+    const p = SpVoice.peers[uid]; if (p && p !== 1) p.close(); delete SpVoice.peers[uid];
     delete SpVoice.inq[uid];
-    try { Calls.stopAudio("sp" + uid); } catch (e) {}
+    SpVoice.unsink(uid);
+  },
+  list() { return Object.values(SpVoice.peers).filter((p) => p && p !== 1); },
+  // ── звук собеседников: свой <audio> на каждого; если телефон не даёт запустить звук — просим одно нажатие ──
+  sink(uid, stream) {
+    if (!SpVoice.box) { const b = (SpVoice.box = document.createElement("div")); b.setAttribute("aria-hidden", "true"); b.style.cssText = "position:fixed;left:-9999px;top:0;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none"; document.body.appendChild(b); }
+    let a = SpVoice.box.querySelector(`[data-k="${uid}"]`);
+    if (!a) { a = document.createElement("audio"); a.dataset.k = uid; a.autoplay = true; a.setAttribute("playsinline", ""); SpVoice.box.appendChild(a); }
+    if (a.srcObject !== stream) a.srcObject = stream;
+    SpVoice.play(a);
+  },
+  unsink(uid) { const a = SpVoice.box && SpVoice.box.querySelector(`[data-k="${uid}"]`); if (a) { try { a.srcObject = null; } catch (e) {} a.remove(); } },
+  play(a) {
+    try { const p = a.play(); if (p && p.catch) p.catch((e) => { if (e && e.name === "NotAllowedError") SpVoice.block(true); }); } catch (e) {}
+  },
+  block(on) {
+    if (SpVoice.blocked === on) return;
+    SpVoice.blocked = on;
+    if (on) toast(T("Нажмите на экран, чтобы включить звук голоса"));
+    try { SpaceRoom.paintDock(); } catch (e) {}
+  },
+  unblock() {
+    SpVoice.blocked = false;
+    try { VoiceFX.context(); } catch (e) {}
+    if (SpVoice.box) SpVoice.box.querySelectorAll("audio").forEach((a) => SpVoice.play(a));
+    try { SpaceRoom.paintDock(); } catch (e) {}
+  },
+  // любое касание экрана тоже «разрешает» звук (телефон требует жест пользователя)
+  bindGesture() {
+    if (SpVoice.gb) return; SpVoice.gb = true;
+    const h = () => { if (SpVoice.on && SpVoice.box) SpVoice.box.querySelectorAll("audio").forEach((a) => { if (a.paused && a.srcObject) SpVoice.play(a); }); try { VoiceFX.context(); } catch (e) {} if (SpVoice.blocked && SpVoice.box && !SpVoice.box.querySelector("audio:paused")) SpVoice.unblock(); };
+    ["pointerdown", "touchend", "keydown"].forEach((ev) => document.addEventListener(ev, h, { capture: true, passive: true }));
+    document.addEventListener("visibilitychange", () => { if (!document.hidden && SpVoice.on) { try { VoiceFX.context(); } catch (e) {} if (SpVoice.box) SpVoice.box.querySelectorAll("audio").forEach((a) => { if (a.paused && a.srcObject) SpVoice.play(a); }); } });
   },
   onDenied(d) {
     SpVoice.mic = false; if (SpVoice.track) SpVoice.track.enabled = false;
+    SpVoice.list().forEach((p) => p.setTrack(null));
     toast(d.why === "mute" ? T("Модератор отключил вам микрофон") : T("Говорить в этой комнате могут не все"));
     SpaceRoom.paintDock();
+  },
+  // ── микрофон: берём один раз за вход в голос; «выключен» = ничего не отправляем ──
+  acquire() {
+    if (SpVoice.raw && SpVoice.track) return Promise.resolve(true);
+    if (SpVoice.acq) return SpVoice.acq;
+    const R = SpaceRoom.R;
+    SpVoice.acq = (async () => {
+      const raw = await Calls.media(false);
+      if (!SpVoice.on || SpaceRoom.R !== R) { raw.getTracks().forEach((t) => t.stop()); return false; }
+      SpVoice.raw = raw;
+      SpVoice.track = raw.getAudioTracks()[0]; SpVoice.track.enabled = false;
+      SpVoice.analyse(raw);
+      SpVoice.applyFx();
+      return true;
+    })();
+    SpVoice.acq.then(() => { SpVoice.acq = null; }, () => { SpVoice.acq = null; });
+    return SpVoice.acq;
+  },
+  // голос с эффектом идёт через VoiceFX, обычный — напрямую с микрофона (без задержки и без риска «тишины» на телефоне)
+  applyFx() {
+    if (!SpVoice.raw) return;
+    let t = SpVoice.raw.getAudioTracks()[0];
+    try {
+      const id = VoiceFX.id(), adj = VoiceFX.adj(), neutral = id === "normal" && !adj && !SpVoice.fxForce;
+      if (neutral) { if (SpVoice.fx) { try { SpVoice.fx.close(); } catch (e) {} SpVoice.fx = null; } }
+      else if (VoiceFX.supported()) {
+        if (!SpVoice.fx) SpVoice.fx = VoiceFX.process(SpVoice.raw); else SpVoice.fx.set(id, adj);
+        const ft = SpVoice.fx.stream && SpVoice.fx.stream.getAudioTracks()[0]; if (ft && SpVoice.fx.fx) t = ft;
+      }
+    } catch (e) { console.warn("sp fx", e); }
+    if (t !== SpVoice.track) {
+      t.enabled = SpVoice.mic; SpVoice.track = t;
+      SpVoice.list().forEach((p) => p.setTrack(SpVoice.mic ? t : null));
+    }
   },
   async setMic(on, quiet) {
     const R = SpaceRoom.R;
     if (on) {
       if (!SpVoice.on || !R) return;
-      if (!SpVoice.track) {
-        try {
-          const s = await Calls.media(false);
-          if (!SpVoice.on || SpaceRoom.R !== R) { s.getTracks().forEach((t) => t.stop()); return; }
-          SpVoice.stream = s; SpVoice.track = s.getAudioTracks()[0];
-          Object.values(SpVoice.peers).forEach((p) => p.setTrack(SpVoice.track));
-          SpVoice.analyse(s);
-        } catch (e) { return toast((e && e.message) || T("Нет доступа к микрофону")); }
-      }
+      try { if (!(await SpVoice.acquire())) return; } catch (e) { return toast((e && e.message) || T("Нет доступа к микрофону")); }
+      if (!SpVoice.on || SpaceRoom.R !== R) return;
       SpVoice.track.enabled = true; SpVoice.mic = true;
+      SpVoice.list().forEach((p) => p.setTrack(SpVoice.track));
+      try { VoiceFX.context(); } catch (e) {}
+      SpVoice.keepMedia();
     } else {
       if (!SpVoice.mic && !SpVoice.track) return;
       SpVoice.mic = false; if (SpVoice.track) SpVoice.track.enabled = false;
+      SpVoice.list().forEach((p) => p.setTrack(null));
       if (SpVoice.speaking) { SpVoice.speaking = false; if (R) Calls.send({ type: "sp", op: "speak", space: R.id, on: false }); }
     }
     if (!R) return;
@@ -132,13 +233,17 @@ const SpVoice = {
     Calls.send({ type: "sp", op: "mic", space: R.id, on: SpVoice.mic });
     SpaceRoom.paintDock(); SpaceRoom.paintPeople();
   },
+  // когда включается микрофон, телефон иногда ставит музыку на паузу или делает её тихой: возвращаем
+  keepMedia() {
+    [250, 900, 2200].forEach((ms) => setTimeout(() => { const R = SpaceRoom.R; if (R && R.pl && R.pl.M) { R.pl.M.starting = 0; SpaceRoom.sync(); } }, ms));
+  },
   // «кто сейчас говорит»: громкость своего микрофона; изменение отправляем остальным
   analyse(stream) {
     try {
       const ctx = typeof VoiceFX !== "undefined" && VoiceFX.supported && VoiceFX.supported() ? VoiceFX.context() : new (window.AudioContext || window.webkitAudioContext)();
       try { ctx.resume(); } catch (e) {}
-      const src = ctx.createMediaStreamSource(stream), an = ctx.createAnalyser(); an.fftSize = 2048; src.connect(an);
-      SpVoice.an = { src, an, buf: new Uint8Array(2048) };
+      const src = ctx.createMediaStreamSource(new MediaStream(stream.getAudioTracks())), an = ctx.createAnalyser(); an.fftSize = 1024; src.connect(an);
+      SpVoice.an = { src, an, buf: new Uint8Array(1024) };
       let hold = 0;
       clearInterval(SpVoice.anT);
       SpVoice.anT = setInterval(() => {
@@ -146,28 +251,61 @@ const SpVoice = {
         a.an.getByteTimeDomainData(a.buf);
         let s = 0; for (let i = 0; i < a.buf.length; i++) { const v = (a.buf[i] - 128) / 128; s += v * v; }
         const rms = Math.sqrt(s / a.buf.length);
-        if (SpVoice.mic && rms > 0.035) hold = 12; else if (hold > 0) hold--;
+        if (SpVoice.mic && rms > 0.035) hold = 9; else if (hold > 0) hold--;
         const sp = hold > 0 && SpVoice.mic;
         if (sp !== SpVoice.speaking) {
           SpVoice.speaking = sp;
           Calls.send({ type: "sp", op: "speak", space: R.id, on: sp });
           const me = SpVoice.me(); if (me) { me.speak = sp; SpaceRoom.paintSpeak(App.user.id); const b = document.querySelector(".spd-mic"); if (b) b.classList.toggle("speak", sp); }
         }
-      }, 50);
+      }, 80);
     } catch (e) {}
+  },
+  // ── «Голос»: эффект (мужской, девочка, робот…), приглушение музыки, выход ──
+  async voiceMenu() {
+    const R = SpaceRoom.R; if (!R) return;
+    const duck = SpVoice.duckOn();
+    const v = await UI.sheet({ title: T("Голос"), text: T("Выберите эффект: остальные услышат изменённый голос. Работает и когда играет музыка или видео."),
+      actions: [{ label: T("Эффект голоса") + ": " + VoiceFX.label(VoiceFX.id()), value: "fx", accent: true },
+        { label: T("Приглушать музыку, когда говорят") + ": " + T(duck ? "Вкл" : "Выкл"), value: "duck" }].concat(SpVoice.on ? [{ label: T("Выйти из голосового чата"), value: "off", danger: true }] : []), cancel: T("Закрыть") });
+    if (v === "fx") return SpVoice.panel();
+    if (v === "duck") { try { Prefs.set("sp_duck", !duck); } catch (e) {} toast(T(!duck ? "Музыка будет тише, когда кто-то говорит" : "Музыка не будет приглушаться")); return; }
+    if (v === "off") return SpVoice.leave();
+  },
+  async panel() {
+    const R = SpaceRoom.R; if (!R) return;
+    if (!Calls.supported() || !VoiceFX.supported()) return toast(T("Изменение голоса не поддерживается на этом устройстве"));
+    if (!SpVoice.on) SpVoice.join();
+    try { if (!(await SpVoice.acquire())) return; } catch (e) { return toast((e && e.message) || T("Нет доступа к микрофону")); }
+    SpVoice.fxForce = true; SpVoice.applyFx();
+    if (!SpVoice.fx || !SpVoice.fx.fx) { SpVoice.fxForce = false; return toast(T("Изменение голоса не поддерживается на этом устройстве")); }
+    VoiceFX.panel(SpVoice.fx, { onChange: () => SpVoice.applyFx(), onClose: () => { try { if (SpVoice.fx) SpVoice.fx.monitor(false); } catch (e) {} SpVoice.fxForce = false; SpVoice.applyFx(); } });
+  },
+  // музыка тише, пока кто-то говорит (и возвращается плавно)
+  duckTick() {
+    const R = SpaceRoom.R; if (!R) return;
+    let want = 1;
+    if (SpVoice.on && SpVoice.duckOn()) { const any = SpVoice.speaking || Object.keys(R.users).some((k) => +k !== App.user.id && R.users[k].voice && R.users[k].speak); if (any) want = 0.28; }
+    const cur = R.duck == null ? 1 : R.duck;
+    if (Math.abs(want - cur) < 0.005) return;
+    R.duck = cur + Math.max(-0.18, Math.min(0.18, want - cur));
+    if (R.pl && R.pl.M) R.pl.M.vol();
   },
   leave(silent, R) {
     R = R || SpaceRoom.R;
     const was = SpVoice.on;
     Object.keys(SpVoice.peers).forEach((u) => SpVoice.drop(+u));
-    SpVoice.on = false; SpVoice.mic = false; SpVoice.speaking = false;
+    SpVoice.on = false; SpVoice.mic = false; SpVoice.speaking = false; SpVoice.blocked = false; SpVoice.fxForce = false;
     clearInterval(SpVoice.anT); SpVoice.anT = 0;
     if (SpVoice.an) { try { SpVoice.an.src.disconnect(); } catch (e) {} SpVoice.an = null; }
-    if (SpVoice.stream) { try { SpVoice.stream.getTracks().forEach((t) => t.stop()); } catch (e) {} }
-    SpVoice.stream = null; SpVoice.track = null; SpVoice.inq = {};
+    if (SpVoice.fx) { try { SpVoice.fx.close(); } catch (e) {} SpVoice.fx = null; }
+    if (SpVoice.raw) { try { SpVoice.raw.getTracks().forEach((t) => t.stop()); } catch (e) {} }
+    SpVoice.raw = null; SpVoice.track = null; SpVoice.inq = {}; SpVoice.acq = null;
+    if (SpVoice.box) { SpVoice.box.innerHTML = ""; }
+    if (R) R.duck = 1;
     if (was && R && !silent) Calls.send({ type: "sp", op: "voice", space: R.id, on: false });
     const me = R && R.users && R.users[App.user.id]; if (me) { me.voice = false; me.mic = false; me.speak = false; }
-    if (SpaceRoom.R) { SpaceRoom.paintDock(); SpaceRoom.paintPeople(); }
+    if (SpaceRoom.R) { SpaceRoom.paintDock(); SpaceRoom.paintPeople(); if (R && R.pl && R.pl.M) R.pl.M.vol(); }
   },
 };
 
@@ -184,7 +322,8 @@ const SpaceExtra = {
   },
 
   // ───────────── меню ⋮ ─────────────
-  async menu() {
+  menu() { return SpaceUI.menu(); },
+  async menuOld() {
     const R = SpaceRoom.R; if (!R) return;
     const a = [{ label: T("О пространстве"), value: "info" }, { label: T("Все участники"), value: "mem" }];
     if (SpaceRoom.can("invite")) a.push({ label: T("Пригласить людей"), value: "inv" });
@@ -220,7 +359,7 @@ const SpaceExtra = {
   },
 
   // ───────────── страница «О пространстве» (администраторы здесь же всё настраивают) ─────────────
-  info() {
+  info(focus) {
     const R = SpaceRoom.R; if (!R || $("spinfo")) return;
     const el = document.createElement("section");
     el.id = "spinfo"; el.className = "page tgp sp-page sp-info"; el.setAttribute("aria-hidden", "true");
@@ -237,7 +376,7 @@ const SpaceExtra = {
             <div class="spi-chips"><span>${I.kind === "public" ? SPI.globe : SPI.lock}${esc(T(I.kind === "public" ? "Публичное" : "Приватное"))}</span><span>${SPI.users}${esc(T("{0} участн.", I.n))}</span></div></div>
           <button class="nm-act cc-row spi-id" data-copyid type="button"><span>${esc(T("Уникальный ID"))}</span><em>${esc(spId(I.pubid))}</em></button>
           ${edit ? `<div class="cc-about"><textarea id="spi-a" rows="2" maxlength="255" placeholder="${esc(T("Описание (необязательно)"))}">${esc(st.about)}</textarea></div>` : (I.about ? `<div class="spi-about">${esc(I.about)}</div>` : "")}
-          ${edit ? `<div class="cc-seg" role="tablist"><button class="${st.pub ? "" : "on"}" data-pub="0" role="tab">${esc(T("Приватное"))}</button><button class="${st.pub ? "on" : ""}" data-pub="1" role="tab">${esc(T("Публичное"))}</button></div>
+          ${edit ? `<div class="cc-seg" id="spi-kind" role="tablist"><button class="${st.pub ? "" : "on"}" data-pub="0" role="tab">${esc(T("Приватное"))}</button><button class="${st.pub ? "on" : ""}" data-pub="1" role="tab">${esc(T("Публичное"))}</button></div>
           <div class="cc-pubbox" ${st.pub ? "" : "hidden"}><label class="cc-lnk"><span>${esc(Links.BASE.replace(/^https?:\/\//, ""))}/</span><input id="spi-s" maxlength="32" value="${esc(st.slug)}" placeholder="username" autocomplete="off" autocapitalize="off" spellcheck="false"></label></div>` : ""}
           ${link ? `<button class="nm-act cc-row" data-copy type="button">${SPI.link}<span class="spi-link">${esc(link.replace(/^https?:\/\//, ""))}</span><em>${esc(T("Копировать"))}</em></button>` : ""}
           ${edit && I.ilink ? `<button class="nm-act cc-row" data-rot type="button"><span>${esc(T("Новая ссылка-приглашение"))}</span><em>${esc(T("Старая перестанет работать"))}</em></button>` : ""}
@@ -256,6 +395,7 @@ const SpaceExtra = {
     draw();
     void el.offsetWidth;
     Nav.open("spinfo", () => setTimeout(() => el.remove(), 320));
+    if (focus === "priv") setTimeout(() => { const n = el.querySelector("#spi-kind"); if (n) n.scrollIntoView({ block: "center", behavior: "smooth" }); }, 380);
     const pend = () => {                         // что изменено: отправим одним запросом
       const b = {}, I = R.info;
       if (st.title.trim() && st.title.trim() !== I.title) b.title = st.title.trim();
@@ -332,7 +472,7 @@ const SpaceExtra = {
       const s = el.querySelector("#spm-q").value.trim().toLowerCase();
       const L = items.filter((m) => !s || (dispName(m.user) + " " + (m.user.username || "")).toLowerCase().includes(s));
       el.querySelector("#spm-n").textContent = items.length ? String(items.length) : "";
-      el.querySelector("#spm-b").innerHTML = L.length ? L.map((m) => `<button class="sp-prow" data-id="${m.user.id}" type="button"><span class="sp-pa">${avatar(m.user)}</span><span class="sp-pt"><b>${nameHTML(m.user)}</b><small>${esc(SpaceRoom.roleName(m.role))}${m.muted ? " · " + esc(T("заглушён")) : ""}</small></span>${m.live ? `<i class="sp-dot"></i>` : ""}${m.role === "owner" ? `<i class="spb-i crown">${SPI.crown}</i>` : m.role !== "member" ? `<i class="spb-i">${SPI.shield}</i>` : ""}</button>`).join("") : `<div class="nm-empty">${esc(T("Никого не найдено"))}</div>`;
+      el.querySelector("#spm-b").innerHTML = L.length ? L.map((m) => `<button class="sp-prow" data-id="${m.user.id}" type="button"><span class="sp-pa">${avatar(m.user)}</span><span class="sp-pt"><b>${nameHTML(m.user)}</b><small>${SP_ROLE_EMO[m.role] || "👤"} ${esc(SpaceRoom.roleName(m.role))}${m.muted ? " · " + esc(T("заглушён")) : ""}</small></span>${m.live ? `<i class="sp-dot"></i>` : ""}</button>`).join("") : `<div class="nm-empty">${esc(T("Никого не найдено"))}</div>`;
     };
     const load = async () => { try { const d = await api("/api/spaces/" + R.id + "/members"); items = d.members || []; R.info.n = d.n; draw(); } catch (e) { el.querySelector("#spm-b").innerHTML = `<div class="nm-empty">${esc(e.message)}</div>`; } };
     load();
@@ -344,7 +484,8 @@ const SpaceExtra = {
       haptic(); await SpaceExtra.memberMenu(m.user.id, m); load();
     });
   },
-  async memberMenu(uid, row) {
+  memberMenu(uid, row) { return SpaceUI.mini(uid, row); },
+  async manage(uid, row) {
     const R = SpaceRoom.R; if (!R) return;
     const live = R.users[uid];
     const user = row ? row.user : SpaceRoom.uprof(uid);
@@ -387,15 +528,16 @@ const SpaceExtra = {
   },
 
   // ───────────── добавить трек: файл или ссылка, название, текст песни для караоке ─────────────
-  addTrack() {
+  addTrack(opt) {
     const R = SpaceRoom.R; if (!R || $("sptr")) return;
+    const vkind = !!(opt && opt.kind === "video");
     const el = document.createElement("section");
     el.id = "sptr"; el.className = "page tgp sp-page"; el.setAttribute("aria-hidden", "true");
     const st = { mode: "file", file: null, url: "", title: "", artist: "", lrc: "", dur: 0, busy: false, pct: 0 };
-    el.innerHTML = `<header class="tg-head"><button class="icon-btn" data-back aria-label="${esc(T("Назад"))}">${SPI.back}</button><div class="tg-title">${esc(T("Добавить в очередь"))}</div></header>
+    el.innerHTML = `<header class="tg-head"><button class="icon-btn" data-back aria-label="${esc(T("Назад"))}">${SPI.back}</button><div class="tg-title">${esc(T(vkind ? "Добавить видео" : "Добавить музыку"))}</div></header>
       <div class="nm-body cc-body">
         <div class="cc-seg"><button class="on" data-m="file">${esc(T("Файл"))}</button><button data-m="url">${esc(T("Ссылка"))}</button></div>
-        <div id="sptr-file"><button class="spt-pick" data-file type="button">${SPI.music}<b>${esc(T("Выбрать аудио или видео"))}</b><small>${esc(T("MP3, M4A, OGG, WAV, MP4, WEBM — до лимита загрузки"))}</small></button><input id="sptr-fi" type="file" accept="audio/*,video/*,.mp3,.m4a,.aac,.ogg,.opus,.wav,.flac,.mp4,.webm,.mov" hidden></div>
+        <div id="sptr-file"><button class="spt-pick" data-file type="button">${SPI.music}<b>${esc(T(vkind ? "Выбрать видео" : "Выбрать аудио или видео"))}</b><small>${esc(T(vkind ? "MP4, WEBM, MOV — до лимита загрузки" : "MP3, M4A, OGG, WAV, MP4, WEBM — до лимита загрузки"))}</small></button><input id="sptr-fi" type="file" accept="${vkind ? "video/*,.mp4,.webm,.mov" : "audio/*,video/*,.mp3,.m4a,.aac,.ogg,.opus,.wav,.flac,.mp4,.webm,.mov"}" hidden></div>
         <div id="sptr-url" hidden><label class="cc-lnk"><input id="sptr-u" placeholder="https://… (mp3, mp4 или YouTube)" autocomplete="off" autocapitalize="off" spellcheck="false" inputmode="url"></label>
           <div class="cc-hint">${esc(T("Прямая ссылка на файл или ссылка на видео YouTube. Её увидят все в комнате — открывайте только то, чему доверяете."))}</div></div>
         <div class="cc-name sp-f"><input id="sptr-t" maxlength="100" placeholder="${esc(T("Название"))}" autocomplete="off"></div>

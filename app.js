@@ -436,15 +436,14 @@ const App = {
     // Нет интернета или сервер выключен, но мы уже входили: открываем приложение из сохранённого
     // на устройстве (как Telegram) и подключаемся в фоне. Без сохранённого — ждём связь, как раньше.
     const cachedMe = App.user ? null : await tmoC(OC.get("me"), 1200, null);
+    // 2026.12: быстрый старт, как в Telegram — если аккаунт уже открывался на этом устройстве, чаты показываются СРАЗУ из кэша
+    // (сверху «Соединение…»), а свежие данные приходят следом и тихо подменяют старые. Ждать ответа сервера перед первым экраном не нужно.
+    if (cachedMe && !App.user) { try { App.enter(cachedMe, true); } catch (er) { guardLog("enter", er); } }
     try { d = await api("/api/me", { timeout: cachedMe ? 6000 : 15000 }); }
     catch (e) {
       if (!Store.token) return App.showAuth();   // 401: api() уже сбросил токен и перезагружает страницу
       if (e && e.maint) return setTimeout(() => App.boot(), 8000);   // техработы: экран уже показан (сам закроется), без всплывающих сообщений
       if (/заблокирован/i.test((e && e.message) || "")) return App.banned();
-      if (cachedMe && !App.user) {
-        try { App.enter(cachedMe, true); } catch (er) { guardLog("enter", er); }
-        return setTimeout(() => App.boot(), 4000);
-      }
       if (App.user) return setTimeout(() => App.boot(), 5000);   // уже работаем из кэша — тихо пробуем дальше
       const m = (e && e.message) || "Нет связи с сервером";
       if (window.__boot) window.__boot.net = m;
@@ -478,6 +477,7 @@ const App = {
   enter(user, fromCache) {
     App.user = user;
     try { TZ.apply((user.prefs || {}).tz); } catch (e) {}                    // время аккаунта (по умолчанию — телефона)
+    guard("winter", () => Winter.sync(user));                                // зимнее обновление: включено ли у этого аккаунта
     const b = $("boot"); if (b) b.classList.add("hidden");
     $("auth").classList.add("hidden"); $("app").classList.remove("hidden");
     if (fromCache) { App.setOnline(false); guard("cache", () => Chats.fromCache()); }
@@ -701,6 +701,8 @@ const App = {
       else if (d.type === "cbans") guard("botcb", () => BotUI.onCbAns(d));
       else if (d.type === "chat") guard("groups", () => Groups.onChat(d));
       else if (d.type === "chat_gone") guard("groups", () => Groups.onGone(d.id));
+      else if (d.type === "staff" || d.type === "staff_msg") guard("ac", () => AC.onWS(d));
+      else if (d.type === "winter" || d.type === "wf") guard("winter", () => Winter.onWS(d));
       else if (d.type === "joinreq") guard("groups", () => Groups.onReq(d));
       else if (d.type === "joinok") guard("groups", () => Groups.onJoinOk(d));
       else if (d.type === "vc") guard("calls", () => Calls.onVC(d));
@@ -743,7 +745,7 @@ const App = {
       bsChanged = old !== nb;
       (Chat.msgs || []).forEach((m) => { if (m.sender === u.id && m.from) m.from.bubble = nb; });
     }
-    App.patchUser(u.id, { name: u.name, surname: u.surname, username: u.username, bio: u.bio, bio_ents: u.bio_ents || null, avatar: u.avatar, premium: u.premium ? 1 : 0, estatus: u.estatus || null, nft: u.nft || null, verified: u.verified ? 1 : 0, vtier: u.vtier || "", pbg: u.pbg || "", bubble: u.bubble || "", deleted: u.deleted ? 1 : 0, no_voice: u.no_voice, no_msg: u.no_msg, pay: u.pay, gift_ok: u.gift_ok, ...(u.unames ? { unames: u.unames } : {}) });
+    App.patchUser(u.id, { name: u.name, surname: u.surname, username: u.username, bio: u.bio, bio_ents: u.bio_ents || null, avatar: u.avatar, premium: u.premium ? 1 : 0, estatus: u.estatus || null, nft: u.nft || null, verified: u.verified ? 1 : 0, vtier: u.vtier || "", pbg: u.pbg || "", wf: u.wf || null, bubble: u.bubble || "", deleted: u.deleted ? 1 : 0, no_voice: u.no_voice, no_msg: u.no_msg, pay: u.pay, gift_ok: u.gift_ok, ...(u.unames ? { unames: u.unames } : {}) });
     Chats.render(); if (u.id === App.user.id) { Profile.render(); guard("tabav", () => App.tabAvatar()); }
     if (bsChanged) Bubbles.refresh();
     // открыт профиль этого человека — обновляем и его (значок, статус)
@@ -757,6 +759,13 @@ const App = {
       "set_misc.js": () => Notif && Folders && Media && AppPush && DeepLink && typeof Settings.notif === "function" && typeof Settings.data === "function" && typeof Settings.folders === "function",
       "offline.js": () => OC && Net2 && typeof OC.get === "function" && typeof tmoC === "function",
       "set_prem.js": () => typeof Settings.premium === "function" && typeof Settings.stars === "function",
+      "tips.js": () => typeof Settings.tips === "function",
+      "chstars.js": () => typeof ChStars !== "undefined" && typeof ChStars.open === "function",
+      "charts.js": () => typeof Charts !== "undefined" && typeof Charts.mount === "function",
+      "chstats.js": () => typeof ChStats !== "undefined" && typeof ChStats.open === "function",
+      "winter.js": () => typeof Winter === "object" && typeof Winter.open === "function" && typeof Winter.sync === "function" && typeof Winter.badge === "function",
+      "gift3d_winter.js": () => typeof Gift3D !== "undefined" && Gift3D.hasDesign("reg", "wf_snowflake") && Gift3D.hasDesign("nft", "scarf"),
+      "admin_center.js": () => typeof AC !== "undefined" && typeof AC.open === "function" && typeof AC.onWS === "function",
       "set_safe.js": () => typeof Settings.privacy === "function" && Lock,
       "set_look.js": () => typeof Settings.chats === "function" && typeof Settings.energy === "function",
       "premium.js": () => PB && ES && StatusPicker && EmojiSets && PremiumPromo,
@@ -789,6 +798,7 @@ const App = {
       "space_room.js": () => typeof SpaceRoom === "object" && typeof SpaceRoom.open === "function" && typeof SpaceRoom.onWS === "function",
       "space_extra.js": () => typeof SpaceExtra === "object" && typeof SpVoice === "object" && typeof SpaceExtra.info === "function" && typeof SpPeer === "function",
       "space_more.js": () => typeof SpaceMore === "object" && typeof SpaceMore.tickPoll === "function",
+      "space_ui.js": () => typeof SpaceUI === "object" && typeof SpaceUI.menu === "function",
       "space_games.js": () => typeof SpGames === "object" && typeof SpGames.tick === "function" && typeof SpGames.T === "object",
       "space_games_a.js": () => typeof SpGames === "object" && SpGames.T && !!SpGames.T.mafia && !!SpGames.T.sea,
       "desktop.js": () => typeof Desk === "object" && typeof Desk.init === "function",
@@ -809,7 +819,7 @@ const App = {
       "call.js": () => Calls && typeof Calls.start === "function",
       "settings.js": () => Settings && Accounts,
       "rd.js": () => typeof DX !== "undefined" && DX.I && typeof DX.profile === "function",
-      "index.html": () => $("ftabs") && $("chat-fab") && $("tab-av") && $("profile-box") && $("settings-box") && $("up-body") && $("chat-list") && /20261129a/.test([...document.scripts].map((x) => x.src).join(" ")),
+      "index.html": () => $("ftabs") && $("chat-fab") && $("tab-av") && $("profile-box") && $("settings-box") && $("up-body") && $("chat-list") && /20261203b/.test([...document.scripts].map((x) => x.src).join(" ")),
     };
     const bad = Object.keys(chk).filter((k) => !has(chk[k]));
     const miss = (window.__boot && window.__boot.miss || []).filter((x, i, a) => a.indexOf(x) === i && /\.(js|css)$/.test(x));

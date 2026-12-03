@@ -65,6 +65,9 @@ const GiftArt = (() => {
     cake: ["#8fd0ff", "#2a6fe0", "star"], bouquet: ["#ffb7cf", "#d6417d", "flower"], rocket: ["#ffc6a0", "#ec5b2c", "star"], wine: ["#ffd9a0", "#d9791c", "spark"],
     mug: ["#a9c7ff", "#3a58d6", "snow"], clover: ["#ffe08a", "#e0a000", "flower"], snowman: ["#b8a8ff", "#4a35c8", "snow"], cup: ["#8fe9b5", "#139255", "crown"],
     ring: ["#ff9fbf", "#c4285f", "spark"], gem: ["#ffb199", "#e0452f", "cube"], crown: ["#d6a8ff", "#6c2fd6", "crown"],
+    // Winter Fest 2026
+    wf_snowflake: ["#bfe6ff", "#2f86ff", "snow"], wf_snowman: ["#a9c9ff", "#3a4fd0", "snow"], wf_mitten: ["#ffb7c9", "#d6416f", "heart"], wf_bear: ["#ffd3a8", "#d9731c", "snow"],
+    wf_penguin: ["#9fe0ff", "#1f7fd6", "star"], wf_bell: ["#ffe9a0", "#e08d00", "spark"], wf_aurora: ["#7ef0d2", "#3a4fd8", "star"],
   };
   const regBg = (k) => REG_BG[k] || ["#9ad9ff", "#2f7bff", "spark"];
 
@@ -630,7 +633,7 @@ const Gifts = {
         : `<button class="gd-u" data-u="${owner.id}">${avatar({ id: owner.id, name: owner.name, avatar: owner.avatar }, "sm")}<span>${esc(dispName(owner))}</span></button>`] : null;
       const rows = [];
       if (ownerRow) rows.push(ownerRow);
-      rows.push([T("От"), from], [T("Дата"), esc(Gifts.date(G.ts))], [T("Стоимость"), Gifts.stars(G.price)]);
+      rows.push([T("От"), from], [T("Дата"), esc(Gifts.date(G.ts))], [T("Стоимость"), !G.price && typeof Winter !== "undefined" && Winter.isWf(G) ? "❄ Winter Fest" : Gifts.stars(G.price)]);
       if (n) rows.push([T("Модель"), `${esc(T(n.model.n))}<em>${n.model.r}%</em>`], [T("Узор"), `${esc(T(n.pattern.n))}<em>${n.pattern.r}%</em>`], [T("Фон"), `${esc(T(n.backdrop.n))}<em>${n.backdrop.r}%</em>`],
         [T("Количество"), esc(T("{0} из {1} выпущено", Gifts.num(n.minted), Gifts.num(n.supply)))]);
       if (prem && G.until && mine) rows.push([T("Premium до"), esc(Gifts.date(G.until))]);
@@ -655,7 +658,7 @@ const Gifts = {
         <button class="gd-x" data-x aria-label="${esc(T("Закрыть"))}">${GIC.x}</button>
         <div class="gd-stage-w"><div class="gd-stage"></div>
           ${r ? `<span class="rr r-${esc(r.k)} gd-rr">${esc(T(r.n))}</span>` : ""}${isNft ? `<span class="gd-hint">${GIC.cube}${esc(T("Потяните, чтобы повернуть"))}</span>` : ""}</div>
-        <div class="gd-body"><h2>${title}</h2><div class="gd-sub">${sub}</div>${tiers}
+        <div class="gd-body"><h2>${title}</h2><div class="gd-sub">${sub}</div>${tiers}${typeof Winter !== "undefined" ? Winter.giftExtra(G) : ""}
         ${G.msg ? `<blockquote class="gd-q">${esc(G.msg)}</blockquote>` : ""}
         <div class="gd-rows">${rows.map(([k, v]) => `<div class="gd-r"><span>${esc(k)}</span><b>${v}</b></div>`).join("")}</div>
         ${isNft ? `<div class="gd-note">${GIC.lock}<span>${esc(T("Этот NFT-подарок хранится в Dicegram. Номер и характеристики закреплены за владельцем."))}</span></div>` : ""}

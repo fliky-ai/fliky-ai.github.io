@@ -1,15 +1,26 @@
 // contacts.js — вкладка «Контакты», экран «Новое сообщение» и создание группы / канала (как в Telegram).
-// Контакты — это люди, с которыми у вас есть переписка: только их можно добавлять в группы и каналы.
+// «Контакты» — только те, кого вы добавили сами. В группы и каналы можно добавлять всех, с кем есть переписка (people()).
 const Contacts = {
   cache: [], loaded: false, q: "", g: null, gseq: 0, gt: 0,
 
   async load(force) {
     if (Contacts.loading) return;
     Contacts.loading = true;
-    try { Contacts.cache = (await api("/api/contacts")).contacts || []; Contacts.loaded = true; }
-    catch (e) { if (!Contacts.loaded) Contacts.cache = Chats.list.filter((c) => !c.peer.gk && !c.peer.is_system && !c.peer.saved).map((c) => c.peer); }
+    // сначала — сохранённый на устройстве список (вкладка открывается мгновенно, работает и без сети), затем свежий с сервера
+    if (!Contacts.loaded && !Contacts.cache.length) {
+      try { const c = await tmoC(OC.get("contacts"), 600, null); if (Array.isArray(c) && c.length) { Contacts.cache = c; Contacts.sig = JSON.stringify(c); Contacts.render(); } } catch (e) {}
+    }
+    let changed = true;
+    try {
+      const fresh = (await api("/api/contacts")).contacts || [];
+      const sig = JSON.stringify(fresh);
+      changed = sig !== Contacts.sig || !Contacts.loaded;      // ничего не изменилось — список не перерисовываем (не мигает при переключении вкладок)
+      Contacts.cache = fresh; Contacts.sig = sig; Contacts.loaded = true;
+      try { OC.set("contacts", fresh); } catch (e) {}
+    }
+    catch (e) { if (!Contacts.loaded && !Contacts.cache.length) Contacts.cache = Chats.list.filter((c) => !c.peer.gk && !c.peer.is_system && !c.peer.saved).map((c) => c.peer); }
     finally { Contacts.loading = false; }
-    Contacts.render();
+    if (changed || force) Contacts.render();
   },
 
   // «Избранное» — своя переписка: заметки, файлы и подарки себе
@@ -25,6 +36,9 @@ const Contacts = {
   },
 
   people() { return (Contacts.cache.length ? Contacts.cache : Chats.list.filter((c) => !c.peer.gk && !c.peer.is_system && !c.peer.saved).map((c) => c.peer)).filter((p) => !p.saved && !(App.user && p.id === App.user.id)); },     // «Избранное» в группу добавить нельзя
+
+  // вкладка «Контакты» и «Новое сообщение»: только добавленные в контакты (как в Telegram), а не все, с кем переписывались
+  saved() { return Contacts.people().filter((p) => p.in_contacts); },
 
   bind() {
     const add = $("btn-cadd");
@@ -67,7 +81,7 @@ const Contacts = {
       try {
         const d = await api("/api/search?q=" + encodeURIComponent(q));
         if (my !== Contacts.gseq) return;
-        const have = new Set(Contacts.people().map((p) => p.id));
+        const have = new Set(Contacts.saved().map((p) => p.id));
         Contacts.g = { q, users: (d.users || []).filter((u) => !have.has(u.id) && !(App.user && u.id === App.user.id)) };
       } catch (e) { if (my !== Contacts.gseq) return; Contacts.g = { q, users: [], err: 1 }; }
       Contacts.render();
@@ -82,7 +96,7 @@ const Contacts = {
 
   render() {
     const box = $("contact-list"); if (!box) return;
-    const people = Contacts.people();
+    const people = Contacts.saved();
     const q = Contacts.q;
     if (q) {
       const ql = q.toLowerCase();
@@ -98,7 +112,7 @@ const Contacts = {
     }
     const acts = Contacts.savedRow();  // «Создать группу / канал» живут в кнопке «+» на главном экране, а не во вкладке контактов
     if (!people.length) {
-      box.innerHTML = acts + `<div class="cempty">${ILL.chat}<h3>${esc(T("Контактов пока нет"))}</h3><p>${esc(T("Здесь будут люди, с которыми вы переписываетесь. Найти человека можно через поиск."))}</p></div>`;
+      box.innerHTML = acts + `<div class="cempty">${ILL.chat}<h3>${esc(T("Контактов пока нет"))}</h3><p>${esc(T("Здесь будут люди, которых вы добавите в контакты: кнопкой «+» или из профиля человека."))}</p></div>`;
       try { DX.scrub(box, true); } catch (e) {}
       return;
     }
@@ -186,13 +200,13 @@ const NewMsg = {
     const body = el.querySelector("#nm-body");
     NewMsg.q = "";
     const draw = () => {
-      const people = Contacts.people(), q = NewMsg.q;
+      const people = Contacts.saved(), q = NewMsg.q;
       el.querySelector("#nm-cnt").textContent = people.length ? people.length + " " + plural(people.length, T("контакт"), T("контакта"), T("контактов")) : "";
       const acts = q ? "" : `<button class="nm-act" data-act="group">${SI.userPlus}<span>${esc(T("Создать группу"))}</span></button>
         <button class="nm-act" data-act="channel">${svg('<path d="m3 11 17-6v14L3 13z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/>')}<span>${esc(T("Создать канал"))}</span></button>
         <button class="nm-act" data-act="space">${svg('<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/>')}<span>${esc(T("Создать пространство"))}</span></button>
         <button class="nm-act" data-act="explore">${svg('<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>')}<span>${esc(T("Обзор пространств"))}</span></button>${people.length ? '<div class="nm-sep"></div>' : ""}`;
-      body.innerHTML = acts + (people.length || q ? ContactList.html(people, { q, solo: true }) : `<div class="nm-empty">${esc(T("Контактов пока нет. Найдите человека через поиск — кнопка справа внизу."))}</div>`);
+      body.innerHTML = acts + (people.length || q ? ContactList.html(people, { q, solo: true }) : `<div class="nm-empty">${esc(T("Контактов пока нет. Добавьте человека кнопкой справа внизу или из его профиля."))}</div>`);
       if (!q) ContactList.mountIndex(body); else { try { DX.scrub(body, true); } catch (e) {} }
     };
     draw();
@@ -210,7 +224,7 @@ const NewMsg = {
         return CreateChat.open(a.dataset.act);
       }
       const r = e.target.closest(".nm-row"); if (!r) return;
-      const p = Contacts.people().find((x) => x.id === +r.dataset.id); if (!p) return;
+      const p = Contacts.saved().find((x) => x.id === +r.dataset.id); if (!p) return;
       haptic();
       await Nav.unwindWhile((t) => t.id === "newmsg");
       Chat.open(Chats.byId(p.id) ? Chats.byId(p.id).peer : p);

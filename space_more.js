@@ -365,7 +365,7 @@ const SpaceMore = {
     const d = new Date(ts * 1000), n = new Date(), y = new Date(n.getTime() - 864e5);
     const same = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
     if (same(d, n)) return T("Сегодня"); if (same(d, y)) return T("Вчера");
-    try { return d.toLocaleDateString(undefined, { day: "numeric", month: "long", year: d.getFullYear() === n.getFullYear() ? undefined : "numeric" }); } catch (e) { return d.toDateString(); }
+    try { return d.toLocaleDateString(I18N.tloc, { day: "numeric", month: "long", year: d.getFullYear() === n.getFullYear() ? undefined : "numeric" }); } catch (e) { return d.toDateString(); }
   },
   paintArchive(box) {
     const R = SpaceRoom.R; if (!R || !box) return;

@@ -52,7 +52,7 @@ const Profile = {
     if (u.bio) rows.push(row(Rich.render(u.bio, u.bio_ents || []), "О себе", 'data-copy="' + esc(u.bio) + '"'));
     rows.push(row(esc(fmtPhone(u.number)), "Телефон", 'data-copy="' + esc(u.number) + '"'));
     const unr = UserProfile.unRow(u);                                 // @username и «а также @…» (коллекционные имена)
-    rows.push(unr || row('<span class="dim">Не задано</span>', "Имя пользователя", 'data-edit="1"'));
+    rows.push(unr || row('<span class="dim">' + esc(T("Не задано")) + '</span>', "Имя пользователя", 'data-edit="1"'));
     if (u.pubid) rows.push(row(String(u.pubid), "ID", 'data-copy="' + u.pubid + '"'));
     if (u.birthday) rows.push(row(esc(bdayText(u.birthday)) + (bdayToday(u.birthday) ? " 🎂" : ""), "День рождения", 'data-edit="1"'));
     const pc = Profile.curPc();

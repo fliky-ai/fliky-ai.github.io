@@ -74,6 +74,7 @@ const Chats = {
 
   // открыть чат: в группе с темами сначала список тем
   openChat(peer) {
+    if (peer && peer.hc) return AC.open();           // служебная группа admin-panel → Admin Center
     if (peer.gk === "group" && peer.topics && typeof Topics !== "undefined") return Topics.open(peer);
     return Chat.open(peer);
   },
@@ -220,6 +221,7 @@ const Chats = {
   },
 
   markRead(pid) {
+    try { Notif.clear(pid); } catch (e) {}                 // уведомление этого чата в шторке и плашка в приложении больше не нужны
     const c = Chats.byId(pid);
     let ch = false;
     if (c && c.unread) { c.unread = 0; ch = true; }
@@ -289,7 +291,19 @@ const Chats = {
       </div></button>`;
   },
 
+  // Первая перерисовка — сразу, остальные в пределах 120 мс сливаются в одну: поток сообщений (бурный групповой чат, список после
+  // переподключения) не пересобирает весь список десятки раз в секунду. Скрытая вкладка рисует сразу — счётчик в заголовке должен обновляться.
   render() {
+    const now = Date.now();
+    if (Chats.loadedOnce && document.visibilityState === "visible" && now - (Chats._rt || 0) < 120) {
+      if (!Chats._rq) Chats._rq = setTimeout(() => { Chats._rq = 0; Chats._render(); }, 120 - (now - Chats._rt) + 5);
+      return;
+    }
+    clearTimeout(Chats._rq); Chats._rq = 0;
+    Chats._render();
+  },
+  _render() {
+    Chats._rt = Date.now();
     if (Chats.loadedOnce) OC.saveChats(Chats.list);      // сохраняем только то, что пришло с сервера (не пустой список до загрузки)
     // число на значке — сообщения из чатов со включённым звуком
     const total = Chats.list.reduce((s, c) => s + (Chats.isMuted(c.peer.id) ? 0 : c.unread), 0)

@@ -246,6 +246,9 @@ const GroupEdit = {
       sign: async (on) => { try { await GroupEdit.upd(pg.data.peer, { sign: !!on }); } catch (e) { toast(e.message); pg.refresh(); } },
       disc: () => GroupEdit.discussion(pg.data.peer, pg),
       react: () => GroupEdit.reactions(pg.data.peer),
+      cstars: () => ChStars.open(pg.data.peer),
+      cstat: () => ChStats.open(pg.data.peer, "stat"),
+      cmoney: () => ChStats.open(pg.data.peer, "money"),
       greet: () => GroupEdit.greeting(pg.data.peer),
       perms: () => GroupEdit.perms(pg.data.peer),
       links: () => GroupEdit.links(pg.data.peer),
@@ -284,8 +287,12 @@ const GroupEdit = {
       if (ch) rows.push(R.row({ a: "disc", ic: SI.chat, c: "p", t: esc(T("Обсуждение")), r: esc(p.disc_name || T("Не выбрано")) }));
       h += `<div class="gap-s"></div>${R.card(...rows)}`;
       if (!ch) h += `${R.card(R.row({ a: "topics", ic: SI.layers, c: "b", t: esc(T("Темы")), sw: 1, on: !!p.topics }))}${R.hint(esc(T("Темы превращают группу в форум: каждое обсуждение живёт в своей теме, у каждой есть название и цвет. Создавать темы могут только владелец и администраторы, а также участники, которым это разрешено.")))}`;
+      if (ch && (owner || p.role === "admin")) h += `<div class="gap-s"></div>` + R.card(
+        R.row({ a: "cstat", ic: SI.stats, c: "b", t: esc(T("Статистика")), s: esc(T("Подписчики, просмотры, графики")) }),
+        owner ? R.row({ a: "cmoney", ic: typeof Stars2 !== "undefined" ? Stars2.star : SI.star, c: "star", t: esc(T("Монетизация")), s: esc(T("Доход канала в звёздах")) }) : "");
       h += `<div class="gap-s"></div>` + R.card(
         R.row({ a: "react", ic: SI.heart, c: "r", t: esc(T("Реакции")), r: esc(reactTxt) }),
+        ch && owner ? R.row({ a: "cstars", ic: typeof Stars2 !== "undefined" ? Stars2.star : SI.star, c: "star", t: esc(T("Баланс звёзд")), s: esc(T("Реакции за звёзды, вывод от 1000")) }) : "",
         !ch ? R.row({ a: "greet", ic: SI.chat, c: "p", t: esc(T("Приветствие")), r: esc(T(p.greet_on ? "Вкл." : "Выкл.")) }) : "",
         !ch ? R.row({ a: "perms", ic: SI.key, c: "y", t: esc(T("Разрешения")), r: permsAll ? `${permsOn}/${permsAll}` : "" }) : "",
         R.row({ a: "links", ic: SI.link, c: "b", t: esc(T("Пригласительные ссылки")), r: p.links ? String(p.links) : "" }),
@@ -385,7 +392,7 @@ const GroupEdit = {
         pg.set(`${R.opts([{ v: "all", t: esc(T("Все реакции")) }, { v: "some", t: esc(T("Некоторые реакции")) }, { v: "none", t: esc(T("Реакции выключены")) }], mode, "mode")}
           ${mode === "some" ? `${R.lbl(esc(T("Разрешённые реакции")))}<div class="card2 rx-grid">${REACT_ALL.map((e) => `<button class="rxg${list.has(e) ? " on" : ""}" data-a="emo" data-v="${e}">${e}</button>`).join("")}</div>` : ""}
           ${R.hint(esc(T(mode === "none" ? "Участники не смогут ставить реакции на сообщения." : mode === "some" ? "Участники смогут ставить только отмеченные реакции." : "Участники могут ставить любые реакции.")))}
-          ${p.gk === "channel" ? `${R.lbl(esc(T("Звёзды")))}${R.card(R.row({ a: "paid", ic: typeof Stars2 !== "undefined" ? Stars2.star : "", c: "star", t: esc(T("Платные реакции")), s: esc(T("Подписчики смогут отправлять звёзды на посты")), sw: true, on: !!p.paid_react, noch: true }))}${R.hint(esc(T("Звёзды за реакции приходят на ваш баланс.")))}` : ""}`);
+          ${p.gk === "channel" ? `${R.lbl(esc(T("Звёзды")))}${R.card(R.row({ a: "paid", ic: typeof Stars2 !== "undefined" ? Stars2.star : "", c: "star", t: esc(T("Платные реакции")), s: esc(T("Подписчики смогут отправлять звёзды на посты")), sw: true, on: !!p.paid_react, noch: true }))}${R.hint(esc(T("Звёзды за реакции копятся на балансе канала («Баланс звёзд» в настройках канала) и становятся доступны через несколько дней — вывести можно от 1000.")))}` : ""}`);
       },
     });
     let timer = 0;

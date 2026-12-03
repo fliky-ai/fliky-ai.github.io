@@ -18,13 +18,16 @@
 <link rel="icon" type="image/png" sizes="64x64" href="favicon-64.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <title>Dicegram</title>
-<script src="lite.js?v=20261129a"></script>
+<script src="lite.js?v=20261203b"></script>
 <script>(function(){try{var h=document.documentElement,L=localStorage,g=function(k,d){var v=L.getItem("pf_"+k);return v===null?d:JSON.parse(v)};
 var th=L.getItem("theme")||"auto",nm=g("night","off"),light=matchMedia("(prefers-color-scheme:light)").matches,r;
 if(nm==="sched"){var f=String(g("night_from","21:00")).split(":"),t=String(g("night_to","07:00")).split(":"),a=f[0]*60+ +f[1],b=t[0]*60+ +t[1],n=new Date(),m=n.getHours()*60+n.getMinutes();r=(a===b?false:a<b?(m>=a&&m<b):(m>=a||m<b))?"dark":"light"}
 else if(nm==="auto")r=light?"light":"dark";else r=th==="auto"?(light?"light":"dark"):th;
 h.dataset.theme=r;h.dataset.acc=g("acc","blue");h.style.setProperty("--fsk",g("fs",16)/16);h.style.setProperty("--br",g("br",18)+"px")}catch(e){}
 if(!document.documentElement.dataset.theme)document.documentElement.dataset.theme="dark"})()</script>
+<script>/* зима: класс html.winter ставим сразу (из памяти), чтобы при запуске не мигала обычная тема; окончательно решает сервер (user.winter.on) */
+(function(){try{if(localStorage.getItem("wf_on")==="1"){document.documentElement.classList.add("winter");var i=document.querySelector('link[rel="icon"]');if(i)i.setAttribute("href","winter_icon_64.png")}}catch(e){}})();
+</script>
 <style id="splash-css">
 /* ЗАСТАВКА ЗАПУСКА: слово Dicegram (или логотип zapusk.png) на фирменном градиенте; ровно 1,5 секунды. Только transform/opacity — без размытия, чтобы не тормозить на слабых телефонах */
 #splash{position:fixed;inset:0;z-index:400;display:grid;place-items:center;overflow:hidden;background:linear-gradient(162deg,#46a6ff 0%,#2b73f2 46%,#1a3fd2 100%);
@@ -50,34 +53,42 @@ if(!document.documentElement.dataset.theme)document.documentElement.dataset.them
 </style>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261129a">
-<link rel="stylesheet" href="chat.css?v=20261129a">
-<link rel="stylesheet" href="profile.css?v=20261129a">
-<link rel="stylesheet" href="theme.css?v=20261129a">
-<link rel="stylesheet" href="settings.css?v=20261129a">
-<link rel="stylesheet" href="premium.css?v=20261129a">
-<link rel="stylesheet" href="gifts.css?v=20261129a">
-<link rel="stylesheet" href="tg.css?v=20261129a">
-<link rel="stylesheet" href="groups.css?v=20261129a">
-<link rel="stylesheet" href="stars2.css?v=20261129a">
-<link rel="stylesheet" href="bubbles.css?v=20261129a">
-<link rel="stylesheet" href="mentions.css?v=20261129a">
-<link rel="stylesheet" href="call.css?v=20261129a">
-<link rel="stylesheet" href="intro.css?v=20261129a">
-<link rel="stylesheet" href="modern.css?v=20261129a">
-<link rel="stylesheet" href="games.css?v=20261129a">
-<link rel="stylesheet" href="dicebot.css?v=20261129a">
-<link rel="stylesheet" href="polish.css?v=20261129a">
-<link rel="stylesheet" href="secret.css?v=20261129a">
-<link rel="stylesheet" href="space.css?v=20261129a">
-<link rel="stylesheet" href="space_more.css?v=20261129a">
-<link rel="stylesheet" href="space_games.css?v=20261129a">
-<link rel="stylesheet" href="avview.css?v=20261129a">
-<link rel="stylesheet" href="poll.css?v=20261129a">
-<link rel="stylesheet" href="rd.css?v=20261129a">
-<link rel="stylesheet" href="desktop.css?v=20261129a">
-<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<noscript><link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet"></noscript>
+<link rel="stylesheet" href="style.css?v=20261203b">
+<link rel="stylesheet" href="chat.css?v=20261203b">
+<link rel="stylesheet" href="profile.css?v=20261203b">
+<link rel="stylesheet" href="theme.css?v=20261203b">
+<link rel="stylesheet" href="settings.css?v=20261203b">
+<link rel="stylesheet" href="premium.css?v=20261203b">
+<link rel="stylesheet" href="gifts.css?v=20261203b">
+<link rel="stylesheet" href="tg.css?v=20261203b">
+<link rel="stylesheet" href="groups.css?v=20261203b">
+<link rel="stylesheet" href="stars2.css?v=20261203b">
+<link rel="stylesheet" href="charts.css?v=20261203b">
+<link rel="stylesheet" href="admin_center.css?v=20261203b">
+<link rel="stylesheet" href="bubbles.css?v=20261203b">
+<link rel="stylesheet" href="mentions.css?v=20261203b">
+<link rel="stylesheet" href="call.css?v=20261203b">
+<link rel="stylesheet" href="intro.css?v=20261203b">
+<link rel="stylesheet" href="modern.css?v=20261203b">
+<link rel="stylesheet" href="games.css?v=20261203b">
+<link rel="stylesheet" href="dicebot.css?v=20261203b">
+<link rel="stylesheet" href="polish.css?v=20261203b">
+<link rel="stylesheet" href="secret.css?v=20261203b">
+<link rel="stylesheet" href="space.css?v=20261203b">
+<link rel="stylesheet" href="space_more.css?v=20261203b">
+<link rel="stylesheet" href="space_games.css?v=20261203b">
+<link rel="stylesheet" href="space_v2.css?v=20261203b">
+<link rel="stylesheet" href="avview.css?v=20261203b">
+<link rel="stylesheet" href="poll.css?v=20261203b">
+<link rel="stylesheet" href="rd.css?v=20261203b">
+<link rel="stylesheet" href="desktop.css?v=20261203b">
+<link rel="stylesheet" href="perf.css?v=20261203b">
+<link rel="stylesheet" href="winter.css?v=20261203b">
+<script>/* telegram-web-app.js нужен только внутри Telegram (в адресе есть tgWebApp…); во всех остальных случаях страница не ждёт telegram.org */
+(function(){try{var t=/tgWebApp/.test(location.hash+location.search);if(t)sessionStorage.setItem("dg_tgwa","1");else t=sessionStorage.getItem("dg_tgwa")==="1";if(t||/Telegram/i.test(navigator.userAgent))document.write('<script src="https://telegram.org/js/telegram-web-app.js"><\/script>');}catch(e){}})();
+</script>
 </head>
 <body>
 
@@ -88,7 +99,7 @@ if(!document.documentElement.dataset.theme)document.documentElement.dataset.them
   var s = document.getElementById("splash"); if (!s) return;
   var K = "dg_splash_t", now = Date.now(), done = false;
   /* в автотестах (webdriver) заставка не нужна, если не попросить ?splash=1; быстрый повторный вход (приложение свернули/перезапустило) — тоже без заставки */
-  var skip = false;
+  var skip = !/[?&]splash=1/.test(location.search);   /* 2026.12: заставки нет — чаты открываются сразу из кэша, как в Telegram (вернуть: ?splash=1) */
   try { if (navigator.webdriver && !/[?&]splash=1/.test(location.search)) skip = true; } catch (_) {}
   try { var last = +localStorage.getItem(K) || 0; if (last && now - last < 120000 && !/[?&]splash=1/.test(location.search)) skip = true; localStorage.setItem(K, String(now)); } catch (_) {}
   if (skip) { s.parentNode.removeChild(s); window.__splashEnd = function () {}; return; }
@@ -345,80 +356,89 @@ window.__boot = { errs: [], miss: [], net: "" };
 <div id="toast" class="toast"></div>
 
 <script src="config.js"></script>
-<script src="i18n.js?v=20261129a"></script>
-<script src="lang_en.js?v=20261129a"></script>
-<script src="lang_en2.js?v=20261129a"></script>
-<script src="lang_en_bots.js?v=20261129a"></script>
-<script src="tz.js?v=20261129a"></script>
-<script src="api.js?v=20261129a"></script>
-<script src="maint.js?v=20261129a"></script>
-<script src="offline.js?v=20261129a"></script>
-<script src="prefs.js?v=20261129a"></script>
-<script src="rich.js?v=20261129a"></script>
-<script src="ui.js?v=20261129a"></script>
-<script src="register.js?v=20261129a"></script>
-<script src="intro.js?v=20261129a"></script>
-<script src="chats.js?v=20261129a"></script>
-<script src="search.js?v=20261129a"></script>
-<script src="editor.js?v=20261129a"></script>
-<script src="voice.js?v=20261129a"></script>
-<script src="attach.js?v=20261129a"></script>
-<script src="fx.js?v=20261129a"></script>
-<script src="stickers.js?v=20261129a"></script>
-<script src="emojipick.js?v=20261129a"></script>
-<script src="gifmaker.js?v=20261129a"></script>
-<script src="menu.js?v=20261129a"></script>
-<script src="chat.js?v=20261129a"></script>
-<script src="contacts.js?v=20261129a"></script>
-<script src="groups.js?v=20261129a"></script>
-<script src="grp_edit.js?v=20261129a"></script>
-<script src="voicefx.js?v=20261129a"></script>
-<script src="call.js?v=20261129a"></script>
-<script src="stories.js?v=20261129a"></script>
-<script src="userprofile.js?v=20261129a"></script>
-<script src="cropper.js?v=20261129a"></script>
-<script src="profile.js?v=20261129a"></script>
-<script src="pg.js?v=20261129a"></script>
-<script src="settings.js?v=20261129a"></script>
-<script src="set_look.js?v=20261129a"></script>
-<script src="set_safe.js?v=20261129a"></script>
-<script src="set_misc.js?v=20261129a"></script>
-<script src="set_prem.js?v=20261129a"></script>
-<script src="dicebot.js?v=20261129a"></script>
-<script src="botui.js?v=20261129a"></script>
-<script src="appicon.js?v=20261129a"></script>
-<script src="premium.js?v=20261129a"></script>
-<script src="gift3d.js?v=20261129a"></script>
-<script src="gift3d_designs.js?v=20261129a"></script>
-<script src="gifts.js?v=20261129a"></script>
-<script src="cemoji.js?v=20261129a"></script>
-<script src="links.js?v=20261129a"></script>
-<script src="fileview.js?v=20261129a"></script>
-<script src="avview.js?v=20261129a"></script>
-<script src="poll.js?v=20261129a"></script>
-<script src="music.js?v=20261129a"></script>
-<script src="downloads.js?v=20261129a"></script>
-<script src="gallery.js?v=20261129a"></script>
-<script src="qr.js?v=20261129a"></script>
-<script src="admin.js?v=20261129a"></script>
-<script src="sharein.js?v=20261129a"></script>
-<script src="games.js?v=20261129a"></script>
-<script src="game2048.js?v=20261129a"></script>
-<script src="gameblocks.js?v=20261129a"></script>
-<script src="gamesand.js?v=20261129a"></script>
-<script src="bubbles.js?v=20261129a"></script>
-<script src="stars2.js?v=20261129a"></script>
-<script src="mentions.js?v=20261129a"></script>
-<script src="secret.js?v=20261129a"></script>
-<script src="space.js?v=20261129a"></script>
-<script src="space_room.js?v=20261129a"></script>
-<script src="space_extra.js?v=20261129a"></script>
-<script src="space_more.js?v=20261129a"></script>
-<script src="space_games.js?v=20261129a"></script>
-<script src="space_games_a.js?v=20261129a"></script>
-<script src="space_games_b.js?v=20261129a"></script>
-<script src="desktop.js?v=20261129a"></script>
-<script src="rd.js?v=20261129a"></script>
-<script src="app.js?v=20261129a"></script>
+<script src="i18n.js?v=20261203b"></script>
+<script src="lang_en.js?v=20261203b"></script>
+<script src="lang_en2.js?v=20261203b"></script>
+<script src="lang_en_bots.js?v=20261203b"></script>
+<script src="lang_en3.js?v=20261203b"></script>
+<script src="tz.js?v=20261203b"></script>
+<script src="api.js?v=20261203b"></script>
+<script src="maint.js?v=20261203b"></script>
+<script src="offline.js?v=20261203b"></script>
+<script src="prefs.js?v=20261203b"></script>
+<script src="rich.js?v=20261203b"></script>
+<script src="ui.js?v=20261203b"></script>
+<script src="register.js?v=20261203b"></script>
+<script src="intro.js?v=20261203b"></script>
+<script src="chats.js?v=20261203b"></script>
+<script src="search.js?v=20261203b"></script>
+<script src="editor.js?v=20261203b"></script>
+<script src="voice.js?v=20261203b"></script>
+<script src="attach.js?v=20261203b"></script>
+<script src="fx.js?v=20261203b"></script>
+<script src="stickers.js?v=20261203b"></script>
+<script src="emojipick.js?v=20261203b"></script>
+<script src="gifmaker.js?v=20261203b"></script>
+<script src="menu.js?v=20261203b"></script>
+<script src="chat.js?v=20261203b"></script>
+<script src="contacts.js?v=20261203b"></script>
+<script src="groups.js?v=20261203b"></script>
+<script src="grp_edit.js?v=20261203b"></script>
+<script src="voicefx.js?v=20261203b"></script>
+<script src="call.js?v=20261203b"></script>
+<script src="stories.js?v=20261203b"></script>
+<script src="userprofile.js?v=20261203b"></script>
+<script src="cropper.js?v=20261203b"></script>
+<script src="profile.js?v=20261203b"></script>
+<script src="pg.js?v=20261203b"></script>
+<script src="settings.js?v=20261203b"></script>
+<script src="set_look.js?v=20261203b"></script>
+<script src="set_safe.js?v=20261203b"></script>
+<script src="set_misc.js?v=20261203b"></script>
+<script src="set_prem.js?v=20261203b"></script>
+<script src="tips.js?v=20261203b"></script>
+<script src="chstars.js?v=20261203b"></script>
+<script src="charts.js?v=20261203b"></script>
+<script src="chstats.js?v=20261203b"></script>
+<script src="admin_center.js?v=20261203b"></script>
+<script src="dicebot.js?v=20261203b"></script>
+<script src="botui.js?v=20261203b"></script>
+<script src="appicon.js?v=20261203b"></script>
+<script src="premium.js?v=20261203b"></script>
+<script src="gift3d.js?v=20261203b"></script>
+<script src="gift3d_designs.js?v=20261203b"></script>
+<script src="gift3d_winter.js?v=20261203b"></script>
+<script src="gifts.js?v=20261203b"></script>
+<script src="cemoji.js?v=20261203b"></script>
+<script src="links.js?v=20261203b"></script>
+<script src="fileview.js?v=20261203b"></script>
+<script src="avview.js?v=20261203b"></script>
+<script src="poll.js?v=20261203b"></script>
+<script src="music.js?v=20261203b"></script>
+<script src="downloads.js?v=20261203b"></script>
+<script src="gallery.js?v=20261203b"></script>
+<script src="qr.js?v=20261203b"></script>
+<script src="admin.js?v=20261203b"></script>
+<script src="sharein.js?v=20261203b"></script>
+<script src="games.js?v=20261203b"></script>
+<script src="game2048.js?v=20261203b"></script>
+<script src="gameblocks.js?v=20261203b"></script>
+<script src="gamesand.js?v=20261203b"></script>
+<script src="bubbles.js?v=20261203b"></script>
+<script src="stars2.js?v=20261203b"></script>
+<script src="mentions.js?v=20261203b"></script>
+<script src="secret.js?v=20261203b"></script>
+<script src="space.js?v=20261203b"></script>
+<script src="space_room.js?v=20261203b"></script>
+<script src="space_extra.js?v=20261203b"></script>
+<script src="space_more.js?v=20261203b"></script>
+<script src="space_ui.js?v=20261203b"></script>
+<script src="space_games.js?v=20261203b"></script>
+<script src="space_games_a.js?v=20261203b"></script>
+<script src="space_games_b.js?v=20261203b"></script>
+<script src="desktop.js?v=20261203b"></script>
+<script src="rd.js?v=20261203b"></script>
+<script src="winter.js?v=20261203b"></script>
+<script src="app.js?v=20261203b"></script>
 </body>
 </html>
